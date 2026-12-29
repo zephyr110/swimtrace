@@ -57,8 +57,6 @@ struct OpenWaterRecordView: View {
             .confirmationDialog("有效轨迹不足 50 米", isPresented: $showTooShortDialog, titleVisibility: .visible) {
                 Button("放弃并关闭", role: .destructive) { discard() }
                 Button("继续记录", role: .cancel) {}
-            } message: {
-                Text("还没有记录到有效轨迹，结束将不保存。")
             }
             .confirmationDialog("放弃本次记录？", isPresented: $showDiscardDialog, titleVisibility: .visible) {
                 Button("放弃记录", role: .destructive) { discard() }
@@ -142,10 +140,6 @@ struct OpenWaterRecordView: View {
             if recorder.phase == .denied {
                 Label("需要定位权限才能记录轨迹", systemImage: "location.slash")
                     .font(.subheadline.weight(.semibold))
-                Text("请在 设置 > 泳迹 > 位置 中允许访问。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
@@ -170,10 +164,6 @@ struct OpenWaterRecordView: View {
                     .pickerStyle(.menu)
                     .tint(Theme.accent)
                 }
-                Text("沿 GPS 轨迹记录，结束后保存为公开水域训练。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
                     recorder.start()
                 } label: {

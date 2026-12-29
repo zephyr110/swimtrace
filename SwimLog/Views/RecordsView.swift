@@ -14,10 +14,6 @@ struct RecordsView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("从训练分段中自动滚动计算，覆盖常见泳池与公开水域里程。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
                     VStack(spacing: 8) {
                         ForEach(PersonalBestCalculator.distances, id: \.self) { distance in
                             NavigationLink(value: distance) {

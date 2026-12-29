@@ -153,10 +153,6 @@ struct SummaryView: View {
                         .foregroundStyle(Theme.accent)
                     Text("还没有训练记录")
                         .font(.headline)
-                    Text("手动添加、从 Apple 健康导入，或记录公开水域轨迹。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
                     Button {
                         showAddWorkout = true
                     } label: {

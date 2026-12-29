@@ -202,44 +202,38 @@ struct WorkoutFormView: View {
                     Toggle("按每 50 米分段录入", isOn: $useSplits)
                         .tint(Theme.accent)
                 }
-                if useSplits && !isOpenWater {
-                    if let count = validSplitCount {
+                if useSplits && !isOpenWater, let count = validSplitCount {
+                    HStack {
+                        Text("共 \(count) 段")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("合计 \(SwimFormat.duration(splitsTotal))")
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.accent)
+                    }
+                    ForEach(splitTexts.indices, id: \.self) { index in
                         HStack {
-                            Text("共 \(count) 段")
+                            Text("#\(index + 1)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .frame(width: 34, alignment: .leading)
+                            TextField("秒", text: $splitTexts[index])
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .monospacedDigit()
+                                .frame(width: 90)
+                            Text("秒")
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text("合计 \(SwimFormat.duration(splitsTotal))")
-                                .font(.subheadline.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(Theme.accent)
-                        }
-                        ForEach(splitTexts.indices, id: \.self) { index in
-                            HStack {
-                                Text("#\(index + 1)")
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
+                            if let seconds = Self.parseSeconds(splitTexts[index]) {
+                                Text("\(SwimFormat.pace(seconds * 2)) /100米")
+                                    .font(.caption)
                                     .monospacedDigit()
-                                    .frame(width: 34, alignment: .leading)
-                                TextField("秒", text: $splitTexts[index])
-                                    .keyboardType(.decimalPad)
-                                    .multilineTextAlignment(.trailing)
-                                    .monospacedDigit()
-                                    .frame(width: 90)
-                                Text("秒")
                                     .foregroundStyle(.secondary)
-                                Spacer()
-                                if let seconds = Self.parseSeconds(splitTexts[index]) {
-                                    Text("\(SwimFormat.pace(seconds * 2)) /100米")
-                                        .font(.caption)
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                }
                             }
                         }
-                    } else {
-                        Text("先填写 50 米整数倍的距离，再录入每段用时")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
                     }
                 } else {
                     HStack {

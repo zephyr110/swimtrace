@@ -168,9 +168,6 @@ struct HistoryView: View {
                 monthGrid
             } else {
                 yearGrid
-                Text("点按月份查看当月日历")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .cardStyle()

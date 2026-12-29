@@ -73,7 +73,7 @@ struct SettingsView: View {
         } header: {
             Text("里程目标")
         } footer: {
-            Text("留空表示不设该目标。周从周一开始计算。")
+            Text("周从周一开始计算。")
         }
     }
 
@@ -118,8 +118,6 @@ struct SettingsView: View {
             .listRowBackground(Theme.card)
         } header: {
             Text("Apple 健康")
-        } footer: {
-            Text("读取 Apple 健康中的游泳训练（距离、用时与分段），已导入过的训练会自动跳过。")
         }
     }
 
@@ -165,9 +163,6 @@ struct SettingsView: View {
                     Text("1.0")
                         .foregroundStyle(.secondary)
                 }
-                Text("泳迹用来记录每一次游泳：日历回顾、里程目标、配速曲线与个人最速。数据保存在本机，并通过 iCloud 在你的设备间同步。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .listRowBackground(Theme.card)
         }

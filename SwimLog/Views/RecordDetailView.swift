@@ -29,8 +29,7 @@ struct RecordDetailView: View {
                 } else {
                     ContentUnavailableView(
                         "还没有 \(distance) 米成绩",
-                        systemImage: "trophy",
-                        description: Text("添加训练后，个人最速会自动计算。")
+                        systemImage: "trophy"
                     )
                     .padding(.top, 60)
                 }

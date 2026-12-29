@@ -190,7 +190,7 @@ struct PaceView: View {
             } else {
                 paceChart
                     .frame(height: 230)
-                Text("共 \(pacePoints.count) 次训练 · 越快越靠上")
+                Text("共 \(pacePoints.count) 次训练")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
