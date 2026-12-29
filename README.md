@@ -8,7 +8,8 @@
 - **公开水域**：GPS 实时记录（地图轨迹、距离/用时/配速、暂停继续、锁屏后台记录），详情页展示真实地图轨迹；支持手动录入公开水域训练与从 Apple 健康导入（公开水域无泳池长度与分段，不参与泳池个人最速）
 - **日历视图**：按月或全年（12 个迷你月历）查看记录，有训练的日子显示里程柱 / 圆点，点选某天查看当天训练
 - **里程目标**：周 / 月 / 年目标（米），摘要页三环 + 进度条 + 「还差 X 米 · 剩 N 天」（周从周一开始）
-- **横渡海峡**：周 / 月 / 年累计里程达到最小海峡宽度后，摘要页以真实海峡地图为背景显示「相当于横渡 XX 海峡 N 次」（14 座真实海峡，按最窄处宽度取能完整横渡的最宽一座，横渡线端点取真实岬角）
+- **横渡海峡**：周 / 月 / 年累计里程达到最小海峡宽度后，摘要页以真实海峡地图为背景显示「相当于横渡 XX 海峡 N 次」（14 座真实海峡，按最窄处宽度取能完整横渡的最宽一座，次数保留一位小数，横渡线端点取真实岬角）
+- **进阶指标**：训练详情展示划水次数、划水频率、SWOLF、平均心率、动态千卡；Apple 健康导入自动读取划水总数、心率均值与动态千卡，手动录入可选填，划水频率与 SWOLF 由划水次数与用时推算
 - **摘要**：本周概览（次数 / 时长 / 平均配速 / 连续训练周数）与最近训练
 - **配速曲线**：累计概览、50 / 100 米平均配速折线图（越快越靠上，支持时间范围与口径切换）、每周里程柱状图、泳姿分布
 - **个人最速**：50 / 100 / 200 / 400 / 800 / 1000 / 1500 / 2000 / 3000 / 3800 米，从分段滚动窗口自动计算（best effort），附刷新时间线与纪录走势；训练详情会标出本次刷新的纪录
@@ -18,7 +19,7 @@
 ## 技术栈
 
 - SwiftUI + SwiftData（iOS 18.0+），Swift Charts
-- HealthKit 读取（`HKWorkout` .swimming、分段 lap 事件换算每 50 米分段）
+- HealthKit 读取（`HKWorkout` .swimming、分段 lap 事件换算每 50 米分段、关联统计取划水总数 / 心率均值 / 动态千卡）
 - 工程由 [xcodegen](https://github.com/yonaskolb/XcodeGen) 从 `project.yml` 生成
 
 ## 目录结构
@@ -27,7 +28,7 @@
 project.yml                 xcodegen 工程描述（Info.plist / entitlements 也由它生成）
 SwimLog/
   Model/                    SwiftData 模型：SwimWorkout、SwimGoals、SwimSplit、SwimStroke、WorkoutSnapshot
-  Core/                     纯计算逻辑：配速 / 最速（滚动窗口）/ 目标区间 / 月历网格 / 横渡海峡 / 中文格式化
+  Core/                     纯计算逻辑：配速 / 最速（滚动窗口）/ 目标区间 / 月历网格 / 进阶指标 / 横渡海峡 / 中文格式化
   Persistence/              ModelContainer（CloudKit 失败时回落本机）
   Health/                   HealthKit 导入与纯映射逻辑
   Debug/                    演示数据种子（仅 DEBUG，由启动参数触发）
@@ -62,7 +63,7 @@ xcodebuild -project SwimLog.xcodeproj -scheme SwimLog \
   -derivedDataPath build test
 ```
 
-覆盖：个人最速滚动窗口、配速计算与格式化、目标区间（周一起始、左闭右开）、月历网格与按天聚合、健康数据（泳姿 / 分趟→每 50 米分段）映射。
+覆盖：个人最速滚动窗口、配速计算与格式化、目标区间（周一起始、左闭右开）、月历网格与按天聚合、进阶指标推算（划水频率 / SWOLF）、健康数据（泳姿 / 分趟→每 50 米分段 / 划水心率热量）映射、海峡横渡换算。
 
 ## 调试启动参数（仅 DEBUG）
 
@@ -84,5 +85,5 @@ xcodebuild -project SwimLog.xcodeproj -scheme SwimLog \
 
 - 真机运行需在 Xcode 中为 SwimLog target 选择自己的 Team，并在开发者账号里启用 HealthKit 与 iCloud（CloudKit）能力；`project.yml` 已声明 `iCloud.com.zephyr.swimlog` 容器与 HealthKit entitlement。
 - 未登录 iCloud 或容器不可用时，`Persistence` 会自动回落为本机存储，设置页显示「未启用 · 仅本机存储」。
-- 健康导入会创建系统授权弹窗，需用户允许读取「体能训练」与「游泳距离」。分段由 lap 事件换算：25 米池两趟合一段、50 米池一趟一段、100 米池一趟拆两段；公开水域（泳池位置元数据 = openWater）导入后无分段、无泳池长度。
+- 健康导入会创建系统授权弹窗，需用户允许读取「体能训练」「游泳距离」「划水次数」「心率」与「动态千卡」。分段由 lap 事件换算：25 米池两趟合一段、50 米池一趟一段、100 米池一趟拆两段；公开水域（泳池位置元数据 = openWater）导入后无分段、无泳池长度。划水次数取训练关联的划水总数、平均心率取心率均值、动态千卡取活动能量总和。
 - 公开水域记录需要定位权限（`NSLocationWhenInUseUsageDescription`）；`UIBackgroundModes` 声明了 `location`，锁屏后轨迹仍会继续记录。种子数据含一条带合成环湖轨迹的公开水域训练（id 末尾 `…0099`）。

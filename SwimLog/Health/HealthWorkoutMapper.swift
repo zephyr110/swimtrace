@@ -50,4 +50,30 @@ enum HealthWorkoutMapper {
             }
         }
     }
+
+    /// HKWorkout 关联统计值（划水总数 / 心率均值 / 动态千卡总量）→ 进阶指标；缺失或非正值返回 nil
+    static func metrics(
+        strokeSum: Double?,
+        heartRateAverage: Double?,
+        activeEnergySum: Double?
+    ) -> HealthWorkoutMetrics {
+        HealthWorkoutMetrics(
+            strokeCount: positiveInt(strokeSum),
+            averageHeartRate: positiveInt(heartRateAverage),
+            activeEnergyKcal: positiveInt(activeEnergySum)
+        )
+    }
+
+    private static func positiveInt(_ value: Double?) -> Int? {
+        guard let value, value.isFinite, value > 0 else { return nil }
+        let rounded = Int(value.rounded())
+        return rounded > 0 ? rounded : nil
+    }
+}
+
+/// Apple 健康导入的进阶指标
+struct HealthWorkoutMetrics: Equatable {
+    var strokeCount: Int?
+    var averageHeartRate: Int?
+    var activeEnergyKcal: Int?
 }

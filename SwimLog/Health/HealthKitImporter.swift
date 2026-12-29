@@ -39,10 +39,13 @@ final class HealthKitImporter {
         guard HKHealthStore.isHealthDataAvailable() else { throw HealthImportError.unavailable }
 
         let workoutType = HKObjectType.workoutType()
-        guard let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceSwimming) else {
+        guard let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceSwimming),
+              let strokeType = HKQuantityType.quantityType(forIdentifier: .swimmingStrokeCount),
+              let energyType = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned),
+              let heartRateType = HKQuantityType.quantityType(forIdentifier: .heartRate) else {
             throw HealthImportError.unavailable
         }
-        let typesToRead: Set<HKObjectType> = [workoutType, distanceType]
+        let typesToRead: Set<HKObjectType> = [workoutType, distanceType, strokeType, energyType, heartRateType]
 
         try await requestAuthorization(typesToRead: typesToRead)
 
@@ -142,6 +145,16 @@ final class HealthKitImporter {
             poolLength = abs(avgLap - 25) < 8 ? 25 : 50
         }
 
+        // 与本次训练关联的统计：划水总数、心率均值、动态千卡总量
+        let metrics = HealthWorkoutMapper.metrics(
+            strokeSum: hk.statistics(for: HKQuantityType(.swimmingStrokeCount))?
+                .sumQuantity()?.doubleValue(for: .count()),
+            heartRateAverage: hk.statistics(for: HKQuantityType(.heartRate))?
+                .averageQuantity()?.doubleValue(for: HKUnit.count().unitDivided(by: .minute())),
+            activeEnergySum: hk.statistics(for: HKQuantityType(.activeEnergyBurned))?
+                .sumQuantity()?.doubleValue(for: .kilocalorie())
+        )
+
         return SwimWorkout(
             date: hk.startDate,
             distanceMeters: totalDistance,
@@ -150,6 +163,9 @@ final class HealthKitImporter {
             stroke: stroke,
             splits: splits,
             isOpenWater: isOpenWater,
+            strokeCount: metrics.strokeCount,
+            averageHeartRate: metrics.averageHeartRate,
+            activeEnergyKcal: metrics.activeEnergyKcal,
             source: .appleHealth,
             healthKitUUID: hk.uuid
         )

@@ -19,6 +19,9 @@ struct WorkoutFormView: View {
     @State private var splitTexts: [String]
     @State private var minutesText: String
     @State private var secondsText: String
+    @State private var strokesText: String
+    @State private var heartRateText: String
+    @State private var caloriesText: String
     @State private var notes: String
     @State private var showError = false
     @State private var errorMessage = ""
@@ -44,6 +47,9 @@ struct WorkoutFormView: View {
             let total = Int(workout.durationSeconds.rounded())
             _minutesText = State(initialValue: "\(total / 60)")
             _secondsText = State(initialValue: "\(total % 60)")
+            _strokesText = State(initialValue: workout.strokeCount.map(String.init) ?? "")
+            _heartRateText = State(initialValue: workout.averageHeartRate.map(String.init) ?? "")
+            _caloriesText = State(initialValue: workout.activeEnergyKcal.map(String.init) ?? "")
             _notes = State(initialValue: workout.notes)
         } else {
             _date = State(initialValue: Date())
@@ -56,6 +62,9 @@ struct WorkoutFormView: View {
             _splitTexts = State(initialValue: [])
             _minutesText = State(initialValue: "")
             _secondsText = State(initialValue: "")
+            _strokesText = State(initialValue: "")
+            _heartRateText = State(initialValue: "")
+            _caloriesText = State(initialValue: "")
             _notes = State(initialValue: "")
         }
     }
@@ -79,6 +88,7 @@ struct WorkoutFormView: View {
             Form {
                 basicSection
                 timingSection
+                advancedSection
                 notesSection
             }
             .scrollContentBackground(.hidden)
@@ -260,6 +270,32 @@ struct WorkoutFormView: View {
         }
     }
 
+    private var advancedSection: some View {
+        Section("进阶数据") {
+            Group {
+                metricRow("划水次数", unit: "次", text: $strokesText)
+                metricRow("平均心率", unit: "次/分", text: $heartRateText)
+                metricRow("动态千卡", unit: "千卡", text: $caloriesText)
+            }
+            .listRowBackground(Theme.card)
+        }
+    }
+
+    /// 留空的指标行，占位符用破折号表示选填
+    private func metricRow(_ title: String, unit: String, text: Binding<String>) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            TextField("—", text: text)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 90)
+            Text(unit)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var notesSection: some View {
         Section("备注") {
             TextField(isOpenWater ? "天气、水温、水域……" : "训练感受、泳道……", text: $notes, axis: .vertical)
@@ -331,6 +367,19 @@ struct WorkoutFormView: View {
             resolvedPoolLength = poolChoice
         }
 
+        var metricValues: [Int?] = []
+        for (name, text) in [("划水次数", strokesText), ("平均心率", heartRateText), ("动态千卡", caloriesText)] {
+            let cleaned = text.trimmingCharacters(in: .whitespaces)
+            if cleaned.isEmpty {
+                metricValues.append(nil)
+            } else if let value = Int(cleaned), value > 0 {
+                metricValues.append(value)
+            } else {
+                fail("\(name)需为大于 0 的整数。")
+                return
+            }
+        }
+
         if let editing {
             editing.date = date
             editing.distanceMeters = distance
@@ -339,6 +388,9 @@ struct WorkoutFormView: View {
             editing.stroke = stroke
             editing.splits = splits
             editing.isOpenWater = isOpenWater
+            editing.strokeCount = metricValues[0]
+            editing.averageHeartRate = metricValues[1]
+            editing.activeEnergyKcal = metricValues[2]
             // 改为泳池记录时清掉旧轨迹；保持公开水域则保留 GPS 轨迹
             if !isOpenWater { editing.route = [] }
             editing.notes = cleanedNotes
@@ -351,6 +403,9 @@ struct WorkoutFormView: View {
                 stroke: stroke,
                 splits: splits,
                 isOpenWater: isOpenWater,
+                strokeCount: metricValues[0],
+                averageHeartRate: metricValues[1],
+                activeEnergyKcal: metricValues[2],
                 notes: cleanedNotes
             )
             context.insert(workout)

@@ -50,4 +50,21 @@ final class HealthWorkoutMapperTests: XCTestCase {
         XCTAssertFalse(HealthWorkoutMapper.isOpenWater(fromLocationRaw: 0))
         XCTAssertFalse(HealthWorkoutMapper.isOpenWater(fromLocationRaw: nil))
     }
+
+    func testMetricsMapping() {
+        let metrics = HealthWorkoutMapper.metrics(strokeSum: 1234.4, heartRateAverage: 138.6, activeEnergySum: 412.7)
+        XCTAssertEqual(metrics, HealthWorkoutMetrics(strokeCount: 1234, averageHeartRate: 139, activeEnergyKcal: 413))
+    }
+
+    func testMetricsMissingOrNonPositive() {
+        let empty = HealthWorkoutMapper.metrics(strokeSum: nil, heartRateAverage: nil, activeEnergySum: nil)
+        XCTAssertEqual(empty, HealthWorkoutMetrics(strokeCount: nil, averageHeartRate: nil, activeEnergyKcal: nil))
+
+        let zeros = HealthWorkoutMapper.metrics(strokeSum: 0, heartRateAverage: 0, activeEnergySum: -5)
+        XCTAssertEqual(zeros, HealthWorkoutMetrics(strokeCount: nil, averageHeartRate: nil, activeEnergyKcal: nil))
+
+        // 舍入后为 0 的也算缺失
+        let tiny = HealthWorkoutMapper.metrics(strokeSum: 0.3, heartRateAverage: 0.4, activeEnergySum: 0.49)
+        XCTAssertEqual(tiny, HealthWorkoutMetrics(strokeCount: nil, averageHeartRate: nil, activeEnergyKcal: nil))
+    }
 }

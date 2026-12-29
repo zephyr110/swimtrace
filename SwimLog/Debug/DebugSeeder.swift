@@ -57,6 +57,29 @@ enum DebugSeeder {
             return calendar.date(byAdding: .hour, value: hour, to: day) ?? day
         }
 
+        func strokesPerLength(_ stroke: SwimStroke, poolLength: Int) -> Double {
+            let per25: Double
+            switch stroke {
+            case .freestyle: per25 = 17
+            case .breaststroke: per25 = 11
+            case .backstroke: per25 = 16
+            case .butterfly: per25 = 13
+            case .medley, .unknown: per25 = 15
+            }
+            // 长池转身少，折算到每 25 米略降
+            return per25 * Double(poolLength) / 25.0 * (poolLength > 25 ? 0.92 : 1.0)
+        }
+
+        func baseHeartRate(_ stroke: SwimStroke) -> Int {
+            switch stroke {
+            case .freestyle: 138
+            case .breaststroke: 128
+            case .backstroke: 132
+            case .butterfly: 146
+            case .medley, .unknown: 136
+            }
+        }
+
         func makeWorkout(
             daysAgo: Int,
             distance: Int,
@@ -78,6 +101,9 @@ enum DebugSeeder {
             let duration = withSplits
                 ? splits.reduce(0) { $0 + $1.seconds }
                 : Double(distance) / 50.0 * basePace
+            let strokeCount = Int(
+                (Double(distance) / Double(poolLength) * strokesPerLength(stroke, poolLength: poolLength) + rng.double(-4...4)).rounded()
+            )
             return SwimWorkout(
                 id: id ?? UUID(),
                 date: date(daysAgo: daysAgo, hour: rng.int(7...19)),
@@ -86,6 +112,9 @@ enum DebugSeeder {
                 poolLengthMeters: poolLength,
                 stroke: stroke,
                 splits: splits,
+                strokeCount: strokeCount,
+                averageHeartRate: baseHeartRate(stroke) + rng.int(-5...5),
+                activeEnergyKcal: Int((duration / 60 * rng.double(8.5...11.5)).rounded()),
                 notes: notes
             )
         }
@@ -148,6 +177,9 @@ enum DebugSeeder {
                 splits: [],
                 isOpenWater: true,
                 route: lakeRouteTimed,
+                strokeCount: Int((Double(lakeDistance) / 25 * 17 * 0.95).rounded()),
+                averageHeartRate: 142,
+                activeEnergyKcal: Int((lakeDuration / 60 * 10.5).rounded()),
                 notes: "西湖公开水域 · GPS 轨迹"
             )
         )

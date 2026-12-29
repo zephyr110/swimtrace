@@ -38,6 +38,7 @@ struct WorkoutDetailView: View {
             VStack(spacing: 16) {
                 headerCard
                 statsGrid
+                advancedCard
                 if workout.isOpenWater, !workout.route.isEmpty {
                     routeCard
                 }
@@ -158,6 +159,63 @@ struct WorkoutDetailView: View {
             } else {
                 StatTile(title: "泳池长度", value: "\(workout.poolLengthMeters) 米")
             }
+        }
+    }
+
+    /// 进阶指标（有数据的才显示，全都没有则整张卡隐藏）
+    private var advancedMetrics: [(title: String, value: String)] {
+        var items: [(title: String, value: String)] = []
+        if let strokes = workout.strokeCount {
+            items.append(("划水次数", "\(SwimFormat.meters(strokes)) 次"))
+        }
+        if let rate = SwimMetrics.strokeRate(strokes: workout.strokeCount, durationSeconds: workout.durationSeconds) {
+            items.append(("划水频率", "\(rate) 次/分"))
+        }
+        if let swolf = SwimMetrics.swolf(
+            strokes: workout.strokeCount,
+            durationSeconds: workout.durationSeconds,
+            distanceMeters: workout.distanceMeters,
+            poolLengthMeters: workout.poolLengthMeters
+        ) {
+            items.append(("SWOLF", "\(swolf)"))
+        }
+        if let heartRate = workout.averageHeartRate {
+            items.append(("平均心率", "\(heartRate) 次/分"))
+        }
+        if let kcal = workout.activeEnergyKcal {
+            items.append(("动态千卡", "\(kcal) 千卡"))
+        }
+        return items
+    }
+
+    @ViewBuilder
+    private var advancedCard: some View {
+        let items = advancedMetrics
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("进阶数据")
+                    .font(.headline.weight(.bold))
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 3),
+                    alignment: .leading,
+                    spacing: 12
+                ) {
+                    ForEach(items, id: \.title) { item in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.title)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(item.value)
+                                .font(.title3.weight(.bold))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardStyle()
         }
     }
 
