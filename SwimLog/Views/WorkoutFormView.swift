@@ -161,6 +161,7 @@ struct WorkoutFormView: View {
                         }
                     }
                     .padding(.vertical, 2)
+                    .animation(.snappy(duration: 0.2), value: distanceValue)
                 }
                 Picker("泳姿", selection: $stroke) {
                     ForEach(SwimStroke.pickerCases) { style in
@@ -238,7 +239,7 @@ struct WorkoutFormView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             if let seconds = Self.parseSeconds(splitTexts[index]) {
-                                Text("\(SwimFormat.pace(seconds * 2)) /100米")
+                                Text("\(SwimFormat.pace(seconds * 2))/100米")
                                     .font(.caption)
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)

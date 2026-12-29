@@ -9,7 +9,7 @@ struct RoutePinLabel: View {
     var body: some View {
         Text(text)
             .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(.black)
+            .foregroundStyle(Theme.onAccent)
             .frame(width: 22, height: 22)
             .background(color, in: Circle())
             .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))

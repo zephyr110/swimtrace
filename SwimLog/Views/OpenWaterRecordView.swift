@@ -152,6 +152,7 @@ struct OpenWaterRecordView: View {
                 } label: {
                     Text("去设置")
                         .font(.headline)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
@@ -174,6 +175,7 @@ struct OpenWaterRecordView: View {
                 } label: {
                     Label("开始记录", systemImage: "figure.open.water.swim")
                         .font(.headline)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
@@ -244,7 +246,7 @@ struct OpenWaterRecordView: View {
 
     private var metricDivider: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.12))
+            .fill(Color.primary.opacity(0.12))
             .frame(width: 1, height: 36)
     }
 

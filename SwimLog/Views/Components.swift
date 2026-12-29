@@ -123,6 +123,13 @@ struct GoalLegendRow: View {
 
 struct WorkoutRow: View {
     let workout: SwimWorkout
+    /// 所在区块的标题已给出日期时传 false，避免行内重复
+    var showsDate = true
+
+    private var subtitle: String {
+        let kind = workout.isOpenWater ? "公开水域" : workout.stroke.displayName
+        return showsDate ? "\(kind) · \(SwimFormat.monthDay(workout.date))" : kind
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -138,9 +145,7 @@ struct WorkoutRow: View {
                 Text("\(SwimFormat.meters(workout.distanceMeters)) 米")
                     .font(.headline.weight(.bold))
                     .monospacedDigit()
-                Text(workout.isOpenWater
-                    ? "公开水域 · \(SwimFormat.monthDay(workout.date))"
-                    : "\(workout.stroke.displayName) · \(SwimFormat.monthDay(workout.date))")
+                Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -162,7 +167,7 @@ struct WorkoutRow: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 

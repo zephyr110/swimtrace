@@ -347,6 +347,7 @@ struct SharePreviewSheet: View {
                 } label: {
                     Label("分享…", systemImage: "square.and.arrow.up")
                         .font(.headline)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }

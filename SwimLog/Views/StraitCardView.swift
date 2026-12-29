@@ -63,7 +63,7 @@ struct StraitCardView: View {
         Text("\(period.title) · \(SwimFormat.meters(meters)) 米")
             .font(.caption.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(.white.opacity(0.82))
+            .foregroundStyle(.primary.opacity(0.85))
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
             .background(.ultraThinMaterial, in: Capsule())

@@ -71,7 +71,7 @@ struct RecordDetailView: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("纪录走势")
-                .font(.system(size: 20, weight: .bold))
+                .font(.title3.weight(.bold))
             Chart {
                 ForEach(progression) { point in
                     LineMark(
@@ -93,7 +93,7 @@ struct RecordDetailView: View {
             .frame(height: 200)
             .chartYAxis {
                 AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
-                    AxisGridLine().foregroundStyle(Color.white.opacity(0.06))
+                    AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
                     AxisValueLabel {
                         if let v = value.as(Double.self) {
                             Text(SwimFormat.pace(v))
@@ -122,7 +122,7 @@ struct RecordDetailView: View {
         let items = Array(progression.enumerated().reversed())
         return VStack(alignment: .leading, spacing: 10) {
             Text("刷新时间线")
-                .font(.system(size: 20, weight: .bold))
+                .font(.title3.weight(.bold))
             ForEach(items, id: \.element.id) { index, item in
                 if index < items.count - 1 { Divider() }
                 HStack {

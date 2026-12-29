@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 对齐健身 App 的配色与卡片语言。
+/// 对齐健身 App 的配色与卡片语言；App 强制深色，配色按深色底调校。
 enum Theme {
     static let background = Color(uiColor: .systemGroupedBackground)
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
@@ -11,6 +11,9 @@ enum Theme {
     static let standCyan = Color(red: 0.118, green: 0.918, blue: 0.937)
 
     static let accent = standCyan
+
+    /// 主色填充上的前景色：亮青底上白字对比不足，统一配黑字
+    static let onAccent = Color.black
 
     static let weekColor = movePink
     static let monthColor = exerciseGreen

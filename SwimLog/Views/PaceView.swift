@@ -8,6 +8,14 @@ struct PaceView: View {
         case per100 = "100 米"
 
         var id: String { rawValue }
+
+        /// 拼在配速数字后的单位，如 "1:44/100米"
+        var unitSuffix: String {
+            switch self {
+            case .per50: "/50米"
+            case .per100: "/100米"
+            }
+        }
     }
 
     enum RangeOption: String, CaseIterable, Identifiable {
@@ -128,7 +136,7 @@ struct PaceView: View {
     private var overviewSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("累计")
-                .font(.system(size: 20, weight: .bold))
+                .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 StatTile(title: "总里程", value: "\(SwimFormat.meters(totalStats.distanceMeters)) 米")
@@ -151,7 +159,7 @@ struct PaceView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("平均配速")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.title3.weight(.bold))
                 Spacer()
                 Menu {
                     Picker("时间范围", selection: $range) {
@@ -229,13 +237,13 @@ struct PaceView: View {
             }
             if let sel = selectedDate, let nearest = nearestPoint(to: sel) {
                 RuleMark(x: .value("日期", nearest.date))
-                    .foregroundStyle(.white.opacity(0.20))
+                    .foregroundStyle(Color.primary.opacity(0.20))
                     .annotation(position: .top, spacing: 4) {
                         VStack(spacing: 2) {
                             Text(SwimFormat.monthDay(nearest.date))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                            Text("\(SwimFormat.pace(nearest.seconds))/\(mode.rawValue)")
+                            Text("\(SwimFormat.pace(nearest.seconds))\(mode.unitSuffix)")
                                 .font(.caption.weight(.bold))
                                 .monospacedDigit()
                         }
@@ -250,9 +258,10 @@ struct PaceView: View {
         }
         .chartYScale(domain: domain)
         .chartXSelection(value: $selectedDate)
+        .sensoryFeedback(.selection, trigger: selectedPointID) { _, newValue in newValue != nil }
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
-                AxisGridLine().foregroundStyle(Color.white.opacity(0.06))
+                AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
                 AxisValueLabel {
                     if let v = value.as(Double.self) {
                         Text(SwimFormat.pace(v))
@@ -279,12 +288,18 @@ struct PaceView: View {
         pacePoints.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
     }
 
+    /// 当前吸附到的配速点，切换时触发触感反馈
+    private var selectedPointID: UUID? {
+        guard let selectedDate else { return nil }
+        return nearestPoint(to: selectedDate)?.id
+    }
+
     // MARK: - 每周里程
 
     private var volumeCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("每周里程")
-                .font(.system(size: 20, weight: .bold))
+                .font(.title3.weight(.bold))
             if hasVolume {
                 Chart(weekPoints) { point in
                     BarMark(
@@ -297,7 +312,7 @@ struct PaceView: View {
                 .frame(height: 170)
                 .chartYAxis {
                     AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
-                        AxisGridLine().foregroundStyle(Color.white.opacity(0.06))
+                        AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
                         AxisValueLabel {
                             if let v = value.as(Int.self) {
                                 Text(SwimFormat.meters(v))
@@ -341,7 +356,7 @@ struct PaceView: View {
         let total = max(1, shares.reduce(0) { $0 + $1.meters })
         return VStack(alignment: .leading, spacing: 12) {
             Text("泳姿分布")
-                .font(.system(size: 20, weight: .bold))
+                .font(.title3.weight(.bold))
             if shares.isEmpty {
                 Text("暂无训练数据")
                     .font(.subheadline)

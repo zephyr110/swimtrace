@@ -335,6 +335,7 @@ struct HistoryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .animation(.snappy(duration: 0.2), value: isSelected)
         .accessibilityLabel(
             day.distanceMeters > 0
                 ? "\(day.dayNumber)日，\(SwimFormat.meters(day.distanceMeters)) 米"
@@ -387,7 +388,7 @@ struct HistoryView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(SwimFormat.monthDay(selectedDay)) \(SwimFormat.weekday(selectedDay))")
-                    .font(.system(size: 20, weight: .bold))
+                    .font(.title3.weight(.bold))
                 Spacer()
                 if !selectedWorkouts.isEmpty {
                     let total = selectedWorkouts.reduce(0) { $0 + $1.distanceMeters }
@@ -410,7 +411,7 @@ struct HistoryView: View {
                         Text("添加训练")
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 22)
-                            .padding(.vertical, 10)
+                            .padding(.vertical, 12)
                             .background(Theme.accent.opacity(0.16), in: Capsule())
                             .foregroundStyle(Theme.accent)
                     }
@@ -421,7 +422,7 @@ struct HistoryView: View {
                 VStack(spacing: 8) {
                     ForEach(selectedWorkouts) { workout in
                         NavigationLink(value: workout.id) {
-                            WorkoutRow(workout: workout)
+                            WorkoutRow(workout: workout, showsDate: false)
                         }
                         .buttonStyle(.plain)
                     }

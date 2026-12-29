@@ -120,7 +120,7 @@ struct SummaryView: View {
                     Text("设定里程目标")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 12)
                         .background(Theme.accent.opacity(0.16), in: Capsule())
                 }
                 .foregroundStyle(Theme.accent)
@@ -157,7 +157,7 @@ struct SummaryView: View {
     private var weekSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("本周概览")
-                .font(.system(size: 20, weight: .bold))
+                .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 StatTile(title: "训练次数", value: "\(weekSummary.count) 次")
@@ -177,7 +177,7 @@ struct SummaryView: View {
     private var recentSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("最近训练")
-                .font(.system(size: 20, weight: .bold))
+                .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
             if workouts.isEmpty {
                 VStack(spacing: 12) {
@@ -192,9 +192,9 @@ struct SummaryView: View {
                         Text("添加训练")
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 22)
-                            .padding(.vertical, 10)
+                            .padding(.vertical, 12)
                             .background(Theme.accent, in: Capsule())
-                            .foregroundStyle(.black)
+                            .foregroundStyle(Theme.onAccent)
                     }
                 }
                 .frame(maxWidth: .infinity)
