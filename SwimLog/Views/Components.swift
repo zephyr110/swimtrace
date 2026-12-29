@@ -7,6 +7,7 @@ struct ActivityRing: View {
     var progress: Double
     var lineWidth: CGFloat
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: Double = 0
 
     var body: some View {
@@ -26,10 +27,18 @@ struct ActivityRing: View {
         }
         .padding(lineWidth / 2)
         .onAppear {
-            withAnimation(.easeOut(duration: 0.9)) { shown = progress }
+            if reduceMotion {
+                shown = progress
+            } else {
+                withAnimation(.easeOut(duration: 0.9)) { shown = progress }
+            }
         }
         .onChange(of: progress) { _, newValue in
-            withAnimation(.easeOut(duration: 0.6)) { shown = newValue }
+            if reduceMotion {
+                shown = newValue
+            } else {
+                withAnimation(.easeOut(duration: 0.6)) { shown = newValue }
+            }
         }
     }
 }
@@ -49,6 +58,8 @@ struct GoalRingsView: View {
             ActivityRing(color: Theme.yearColor, progress: year.fraction, lineWidth: size * 0.115)
         }
         .frame(width: size, height: size)
+        // 环上的数值由旁边的图例行朗读，避免读屏重复播报
+        .accessibilityHidden(true)
     }
 }
 
@@ -146,6 +157,9 @@ struct WorkoutRow: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
         }
         .padding(12)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

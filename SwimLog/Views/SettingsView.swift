@@ -52,7 +52,7 @@ struct SettingsView: View {
                     yearlyText = Self.text(from: goals.yearlyMeters)
                 }
             }
-            .alert("提示", isPresented: $showAlert) {
+            .alert("Apple 健康", isPresented: $showAlert) {
                 Button("好", role: .cancel) {}
             } message: {
                 Text(alertMessage)

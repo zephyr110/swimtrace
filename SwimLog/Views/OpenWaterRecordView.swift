@@ -7,6 +7,7 @@ import UIKit
 struct OpenWaterRecordView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var recorder = OpenWaterRecorder()
     @State private var camera: MapCameraPosition = .userLocation(fallback: .region(Self.fallbackRegion))
@@ -115,8 +116,12 @@ struct OpenWaterRecordView: View {
                 longitudeDelta: max(box.lonDelta * 1.8, 0.002)
             )
         )
-        withAnimation(.easeInOut(duration: 0.4)) {
+        if reduceMotion {
             camera = .region(region)
+        } else {
+            withAnimation(.easeInOut(duration: 0.4)) {
+                camera = .region(region)
+            }
         }
     }
 
@@ -192,6 +197,7 @@ struct OpenWaterRecordView: View {
                     icon: recorder.phase == .paused ? "play.fill" : "pause.fill",
                     color: Theme.accent
                 ) {
+                    UISelectionFeedbackGenerator().selectionChanged()
                     if recorder.phase == .paused {
                         recorder.resume()
                     } else {
@@ -199,6 +205,7 @@ struct OpenWaterRecordView: View {
                     }
                 }
                 roundButton(title: "结束", icon: "stop.fill", color: Theme.movePink) {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     if recorder.distanceMeters < 50 {
                         showTooShortDialog = true
                     } else {

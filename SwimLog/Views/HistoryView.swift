@@ -138,7 +138,7 @@ struct HistoryView: View {
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.headline)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(mode == .month ? "上一月" : "上一年")
@@ -157,7 +157,7 @@ struct HistoryView: View {
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.headline)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(mode == .month ? "下一月" : "下一年")
@@ -212,7 +212,7 @@ struct HistoryView: View {
                         dayCell(day: day, date: date)
                     } else {
                         Color.clear
-                            .frame(height: 43)
+                            .frame(height: 44)
                     }
                 }
             }
@@ -233,6 +233,7 @@ struct HistoryView: View {
         let monthNumber = calendar.component(.month, from: entry.month)
         let isAnchorMonth = calendar.isDate(entry.month, equalTo: monthAnchor, toGranularity: .month)
         let weeks = MonthGrid.weekRows(from: entry.days, fixedWeeks: 6)
+        let count = entry.days.reduce(0) { $0 + $1.workoutCount }
 
         return Button {
             openMonth(entry.month)
@@ -263,6 +264,8 @@ struct HistoryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(count > 0 ? "\(monthNumber)月，\(count) 次训练" : "\(monthNumber)月")
     }
 
     @ViewBuilder
@@ -309,6 +312,7 @@ struct HistoryView: View {
 
         return Button {
             selectedDay = date
+            UISelectionFeedbackGenerator().selectionChanged()
         } label: {
             VStack(spacing: 2) {
                 Text("\(day.dayNumber)")
@@ -327,10 +331,16 @@ struct HistoryView: View {
                     .frame(height: 10, alignment: .center)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 43)
+            .frame(height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(
+            day.distanceMeters > 0
+                ? "\(day.dayNumber)日，\(SwimFormat.meters(day.distanceMeters)) 米"
+                : "\(day.dayNumber)日"
+        )
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     // MARK: - 翻页与选中

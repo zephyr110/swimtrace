@@ -129,15 +129,12 @@ struct SummaryView: View {
         .cardStyle()
     }
 
-    /// 周 / 月 / 年里程换算成的横渡海峡卡（未达最小海峡宽度不显示）
+    /// 周 / 月 / 年里程换算成的横渡海峡卡（未达最小海峡宽度不显示，卡片自带文案不加标题）
     @ViewBuilder
     private var crossingSection: some View {
         let cards = periodCrossings
         if !cards.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("横渡海峡")
-                    .font(.system(size: 20, weight: .bold))
-                    .padding(.horizontal, 4)
+            VStack(spacing: 12) {
                 ForEach(cards) { item in
                     StraitCardView(period: item.period, meters: item.meters, crossing: item.crossing)
                 }

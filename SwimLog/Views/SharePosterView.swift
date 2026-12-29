@@ -143,33 +143,22 @@ struct WorkoutSharePoster: View {
     // MARK: - 公开水域轨迹
 
     private var routeCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("轨迹")
-                    .font(.headline.weight(.bold))
-                Spacer()
-                Text("\(workout.route.count) 个记录点")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            // 离线海报用不了 MapKit，只画轨迹本身的形状
-            Canvas { context, size in
-                let points = Self.normalizedTrace(workout.route, in: size)
-                guard let first = points.first, let last = points.last else { return }
-                var line = Path()
-                line.move(to: first)
-                for point in points.dropFirst() { line.addLine(to: point) }
-                context.stroke(
-                    line,
-                    with: .color(Theme.accent),
-                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)
-                )
-                context.fill(Path(ellipseIn: CGRect(x: first.x - 5, y: first.y - 5, width: 10, height: 10)), with: .color(Theme.accent))
-                context.fill(Path(ellipseIn: CGRect(x: last.x - 5, y: last.y - 5, width: 10, height: 10)), with: .color(Theme.exerciseGreen))
-            }
-            .frame(height: 200)
+        // 离线海报用不了 MapKit，只画轨迹本身的形状
+        Canvas { context, size in
+            let points = Self.normalizedTrace(workout.route, in: size)
+            guard let first = points.first, let last = points.last else { return }
+            var line = Path()
+            line.move(to: first)
+            for point in points.dropFirst() { line.addLine(to: point) }
+            context.stroke(
+                line,
+                with: .color(Theme.accent),
+                style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)
+            )
+            context.fill(Path(ellipseIn: CGRect(x: first.x - 5, y: first.y - 5, width: 10, height: 10)), with: .color(Theme.accent))
+            context.fill(Path(ellipseIn: CGRect(x: last.x - 5, y: last.y - 5, width: 10, height: 10)), with: .color(Theme.exerciseGreen))
         }
+        .frame(height: 200)
         .posterCard()
     }
 

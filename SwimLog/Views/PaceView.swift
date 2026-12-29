@@ -167,6 +167,9 @@ struct PaceView: View {
                             .font(.caption2)
                     }
                     .foregroundStyle(Theme.accent)
+                    .padding(.vertical, 10)
+                    .padding(.leading, 12)
+                    .contentShape(Rectangle())
                 }
             }
             Picker("配速口径", selection: $mode) {

@@ -192,25 +192,21 @@ struct WorkoutDetailView: View {
     private var advancedCard: some View {
         let items = advancedMetrics
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("进阶数据")
-                    .font(.headline.weight(.bold))
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 3),
-                    alignment: .leading,
-                    spacing: 12
-                ) {
-                    ForEach(items, id: \.title) { item in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(item.value)
-                                .font(.title3.weight(.bold))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 3),
+                alignment: .leading,
+                spacing: 12
+            ) {
+                ForEach(items, id: \.title) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(item.value)
+                            .font(.title3.weight(.bold))
+                            .monospacedDigit()
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
                 }
             }
@@ -220,19 +216,8 @@ struct WorkoutDetailView: View {
     }
 
     private var routeCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("轨迹")
-                    .font(.headline.weight(.bold))
-                Spacer()
-                Text("\(workout.route.count) 个记录点")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            RouteMapView(route: workout.route)
-        }
-        .cardStyle()
+        RouteMapView(route: workout.route)
+            .cardStyle()
     }
 
     private var splitsCard: some View {
