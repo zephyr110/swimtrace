@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var monthlyText = ""
     @State private var yearlyText = ""
     @State private var loaded = false
+    @State private var path: [LegalDocument] = DebugLaunch.legalDocument.map { [$0] } ?? []
 
     @State private var isImporting = false
     @State private var alertMessage = ""
@@ -20,12 +21,15 @@ struct SettingsView: View {
     private let importer = HealthKitImporter()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 goalSection
                 healthSection
                 icloudSection
                 aboutSection
+            }
+            .navigationDestination(for: LegalDocument.self) { document in
+                LegalDocumentView(document: document)
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
@@ -165,6 +169,12 @@ struct SettingsView: View {
                     Spacer()
                     Text(appVersion)
                         .foregroundStyle(.secondary)
+                }
+                NavigationLink(value: LegalDocument.terms) {
+                    Text("使用条款")
+                }
+                NavigationLink(value: LegalDocument.privacy) {
+                    Text("隐私政策")
                 }
             }
             .listRowBackground(Theme.card)

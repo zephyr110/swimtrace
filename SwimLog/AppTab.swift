@@ -32,6 +32,11 @@ enum DebugLaunch {
         ProcessInfo.processInfo.arguments.contains("-openSettings")
     }
 
+    /// 配合 -openSettings：自动推入使用条款 / 隐私政策
+    static var legalDocument: LegalDocument? {
+        value(after: "-legal").flatMap(LegalDocument.init(rawValue:))
+    }
+
     static var historyShowsYear: Bool {
         ProcessInfo.processInfo.arguments.contains("-historyYear")
     }
