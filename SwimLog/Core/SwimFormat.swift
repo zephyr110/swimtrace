@@ -46,6 +46,16 @@ enum SwimFormat {
         pace(seconds)
     }
 
+    /// 累计用时：满 1 小时 "1:23:05"，否则 "23:05"
+    static func durationLong(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded())
+        let h = total / 3600
+        let m = (total % 3600) / 60
+        let s = total % 60
+        if h > 0 { return String(format: "%d:%02d:%02d", h, m, s) }
+        return String(format: "%d:%02d", m, s)
+    }
+
     /// 成绩（百分之一秒）：<1 分钟 "32.50"；<1 小时 "1:32.50"；否则 "1:05:32.50"
     static func raceTime(_ seconds: Double) -> String {
         let cs = Int((seconds * 100).rounded())

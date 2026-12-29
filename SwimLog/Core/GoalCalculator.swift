@@ -81,4 +81,15 @@ enum GoalCalculator {
         }
         return GoalProgress(period: period, goalMeters: goalMeters, currentMeters: total, interval: interval)
     }
+
+    /// 周期剩余天数（含今天）
+    static func daysRemaining(
+        in interval: DateInterval,
+        now: Date = Date(),
+        calendar: Calendar = GoalCalculator.makeCalendar()
+    ) -> Int {
+        let today = calendar.startOfDay(for: now)
+        let end = calendar.startOfDay(for: interval.end)
+        return max(0, calendar.dateComponents([.day], from: today, to: end).day ?? 0)
+    }
 }

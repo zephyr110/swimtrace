@@ -10,16 +10,28 @@ struct SummaryView: View {
 
     private var goals: SwimGoals? { goalsList.first }
 
+    private var snapshots: [WorkoutSnapshot] { workouts.map(\.snapshot) }
+
     private var weekProgress: GoalProgress {
-        GoalCalculator.progress(for: .week, goalMeters: goals?.weeklyMeters ?? 0, workouts: workouts.map(\.snapshot))
+        GoalCalculator.progress(for: .week, goalMeters: goals?.weeklyMeters ?? 0, workouts: snapshots)
     }
 
     private var monthProgress: GoalProgress {
-        GoalCalculator.progress(for: .month, goalMeters: goals?.monthlyMeters ?? 0, workouts: workouts.map(\.snapshot))
+        GoalCalculator.progress(for: .month, goalMeters: goals?.monthlyMeters ?? 0, workouts: snapshots)
     }
 
     private var yearProgress: GoalProgress {
-        GoalCalculator.progress(for: .year, goalMeters: goals?.yearlyMeters ?? 0, workouts: workouts.map(\.snapshot))
+        GoalCalculator.progress(for: .year, goalMeters: goals?.yearlyMeters ?? 0, workouts: snapshots)
+    }
+
+    private var weekSummary: WorkoutStats.Summary {
+        let calendar = GoalCalculator.makeCalendar()
+        let interval = GoalCalculator.interval(for: .week, containing: Date(), calendar: calendar)
+        return WorkoutStats.summary(of: snapshots, in: interval)
+    }
+
+    private var streakWeeks: Int {
+        WorkoutStats.consecutiveWeekStreak(of: snapshots)
     }
 
     private var hasAnyGoal: Bool {
@@ -31,6 +43,7 @@ struct SummaryView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     goalCard
+                    weekSection
                     recentSection
                 }
                 .padding(.horizontal, 16)
@@ -93,6 +106,26 @@ struct SummaryView: View {
             }
         }
         .cardStyle()
+    }
+
+    private var weekSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("本周概览")
+                .font(.system(size: 20, weight: .bold))
+                .padding(.horizontal, 4)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                StatTile(title: "训练次数", value: "\(weekSummary.count) 次")
+                StatTile(
+                    title: "训练时长",
+                    value: weekSummary.durationSeconds > 0 ? SwimFormat.durationLong(weekSummary.durationSeconds) : "—"
+                )
+                StatTile(
+                    title: "平均配速",
+                    value: weekSummary.avgPacePer100.map { "\(SwimFormat.pace($0))/100米" } ?? "—"
+                )
+                StatTile(title: "连续训练", value: "\(streakWeeks) 周")
+            }
+        }
     }
 
     private var recentSection: some View {

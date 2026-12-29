@@ -45,6 +45,10 @@ struct HistoryView: View {
         days.reduce(0) { $0 + $1.workoutCount }
     }
 
+    private var monthActiveDays: Int {
+        days.filter { $0.workoutCount > 0 }.count
+    }
+
     private var selectedWorkouts: [SwimWorkout] {
         workouts.filter { calendar.isDate($0.date, inSameDayAs: selectedDay) }
     }
@@ -74,6 +78,10 @@ struct HistoryView: View {
 
     private var yearTotalCount: Int {
         yearMonthGrids.flatMap(\.days).reduce(0) { $0 + $1.workoutCount }
+    }
+
+    private var yearActiveDays: Int {
+        yearMonthGrids.flatMap(\.days).filter { $0.workoutCount > 0 }.count
     }
 
     var body: some View {
@@ -181,11 +189,11 @@ struct HistoryView: View {
         switch mode {
         case .month:
             return monthTotalCount > 0
-                ? "\(monthTotalCount) 次 · \(SwimFormat.meters(monthTotalMeters)) 米"
+                ? "\(monthTotalCount) 次 · \(monthActiveDays) 天 · \(SwimFormat.meters(monthTotalMeters)) 米"
                 : "暂无训练"
         case .year:
             return yearTotalCount > 0
-                ? "\(yearTotalCount) 次 · \(SwimFormat.meters(yearTotalMeters)) 米"
+                ? "\(yearTotalCount) 次 · \(yearActiveDays) 天 · \(SwimFormat.meters(yearTotalMeters)) 米"
                 : "暂无训练"
         }
     }

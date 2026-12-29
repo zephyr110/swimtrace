@@ -41,6 +41,14 @@ struct PaceView: View {
         var id: Date { start }
     }
 
+    private struct StrokeShare: Identifiable {
+        var stroke: SwimStroke
+        var meters: Int
+        var count: Int
+
+        var id: String { stroke.rawValue }
+    }
+
     @Query(sort: \SwimWorkout.date, order: .forward) private var workouts: [SwimWorkout]
 
     @State private var mode: PaceMode = .per100
@@ -48,6 +56,24 @@ struct PaceView: View {
     @State private var selectedDate: Date?
 
     private var snapshots: [WorkoutSnapshot] { workouts.map(\.snapshot) }
+
+    private var totalStats: WorkoutStats.Summary {
+        WorkoutStats.totals(of: snapshots)
+    }
+
+    private var strokeShares: [StrokeShare] {
+        var meters: [SwimStroke: Int] = [:]
+        var counts: [SwimStroke: Int] = [:]
+        for workout in workouts {
+            meters[workout.stroke, default: 0] += workout.distanceMeters
+            counts[workout.stroke, default: 0] += 1
+        }
+        return meters.keys
+            .map { StrokeShare(stroke: $0, meters: meters[$0] ?? 0, count: counts[$0] ?? 0) }
+            .sorted { lhs, rhs in
+                lhs.meters != rhs.meters ? lhs.meters > rhs.meters : lhs.stroke.rawValue < rhs.stroke.rawValue
+            }
+    }
 
     private var pacePoints: [PacePoint] {
         let cutoff: Date? = range.days.map { Date().addingTimeInterval(-Double($0) * 86400) }
@@ -83,8 +109,10 @@ struct PaceView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    overviewSection
                     paceCard
                     volumeCard
+                    strokeCard
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -92,6 +120,28 @@ struct PaceView: View {
             }
             .background(Theme.background)
             .navigationTitle("数据")
+        }
+    }
+
+    // MARK: - 累计概览
+
+    private var overviewSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("累计")
+                .font(.system(size: 20, weight: .bold))
+                .padding(.horizontal, 4)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                StatTile(title: "总里程", value: "\(SwimFormat.meters(totalStats.distanceMeters)) 米")
+                StatTile(
+                    title: "总时长",
+                    value: totalStats.durationSeconds > 0 ? SwimFormat.durationLong(totalStats.durationSeconds) : "—"
+                )
+                StatTile(title: "训练次数", value: "\(totalStats.count) 次")
+                StatTile(
+                    title: "平均配速",
+                    value: totalStats.avgPacePer100.map { "\(SwimFormat.pace($0))/100米" } ?? "—"
+                )
+            }
         }
     }
 
@@ -279,5 +329,59 @@ struct PaceView: View {
             }
         }
         .cardStyle()
+    }
+
+    // MARK: - 泳姿分布
+
+    private var strokeCard: some View {
+        let shares = strokeShares
+        let total = max(1, shares.reduce(0) { $0 + $1.meters })
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("泳姿分布")
+                .font(.system(size: 20, weight: .bold))
+            if shares.isEmpty {
+                Text("暂无训练数据")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 60)
+            } else {
+                ForEach(shares) { share in
+                    strokeRow(share, total: total)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+    }
+
+    private func strokeRow(_ share: StrokeShare, total: Int) -> some View {
+        let color = Theme.strokeColor(share.stroke)
+        let fraction = Double(share.meters) / Double(total)
+        let percent = Int((fraction * 100).rounded())
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 8, height: 8)
+                Text(share.stroke.displayName)
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(share.count) 次 · \(SwimFormat.meters(share.meters)) 米 · \(percent)%")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color(uiColor: .tertiarySystemFill))
+                    Capsule()
+                        .fill(color)
+                        .frame(width: max(8, proxy.size.width * fraction))
+                }
+            }
+            .frame(height: 6)
+        }
     }
 }

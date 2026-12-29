@@ -48,5 +48,8 @@ final class PaceCalculatorTests: XCTestCase {
         XCTAssertEqual(SwimFormat.raceTime(92.5), "1:32.50")
         XCTAssertEqual(SwimFormat.raceTime(3932.5), "1:05:32.50")
         XCTAssertEqual(SwimFormat.raceTime(65.0), "1:05.00")
+        XCTAssertEqual(SwimFormat.durationLong(45), "0:45")
+        XCTAssertEqual(SwimFormat.durationLong(125), "2:05")
+        XCTAssertEqual(SwimFormat.durationLong(5025), "1:23:45")
     }
 }

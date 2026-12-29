@@ -1,0 +1,73 @@
+import XCTest
+@testable import SwimLog
+
+final class WorkoutStatsTests: XCTestCase {
+    private var calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        c.firstWeekday = 2
+        return c
+    }()
+
+    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+    }
+
+    private func snap(_ date: Date, distance: Int, duration: Double = 0) -> WorkoutSnapshot {
+        WorkoutSnapshot(id: UUID(), date: date, distanceMeters: distance, durationSeconds: duration, splits: [])
+    }
+
+    func testSummarySumsHalfOpenIntervalAndPace() {
+        let interval = GoalCalculator.interval(for: .week, containing: date(2026, 12, 29), calendar: calendar)
+        let workouts = [
+            snap(date(2026, 12, 27), distance: 900, duration: 900),  // 上周日，排除
+            snap(date(2026, 12, 28), distance: 1000, duration: 1200),
+            snap(date(2026, 12, 29), distance: 1500, duration: 1800),
+            snap(date(2027, 1, 4, 0), distance: 500, duration: 500)  // 右边界，排除
+        ]
+        let summary = WorkoutStats.summary(of: workouts, in: interval)
+        XCTAssertEqual(summary.count, 2)
+        XCTAssertEqual(summary.distanceMeters, 2500)
+        XCTAssertEqual(summary.durationSeconds, 3000)
+        XCTAssertEqual(summary.avgPacePer100!, 120, accuracy: 0.0001)
+    }
+
+    func testTotalsAndEmptyPace() {
+        XCTAssertNil(WorkoutStats.totals(of: []).avgPacePer100)
+        let totals = WorkoutStats.totals(of: [snap(date(2026, 12, 1), distance: 200, duration: 240)])
+        XCTAssertEqual(totals.count, 1)
+        XCTAssertEqual(totals.avgPacePer100!, 120, accuracy: 0.0001)
+    }
+
+    func testConsecutiveWeekStreak() {
+        // 2026-12-30 周三，本周从 12-28 起
+        let now = date(2026, 12, 30)
+        let workouts = [
+            snap(date(2026, 12, 29), distance: 1000),  // 本周
+            snap(date(2026, 12, 22), distance: 1000),  // 上周
+            snap(date(2026, 12, 15), distance: 1000),  // 上上周
+            snap(date(2026, 12, 1), distance: 1000)    // 更早，断档
+        ]
+        XCTAssertEqual(WorkoutStats.consecutiveWeekStreak(of: workouts, now: now, calendar: calendar), 3)
+    }
+
+    func testStreakSkipsCurrentEmptyWeek() {
+        // 本周还没游：从上周起算
+        let now = date(2026, 12, 29)
+        let workouts = [
+            snap(date(2026, 12, 22), distance: 1000),
+            snap(date(2026, 12, 15), distance: 1000)
+        ]
+        XCTAssertEqual(WorkoutStats.consecutiveWeekStreak(of: workouts, now: now, calendar: calendar), 2)
+    }
+
+    func testStreakBreaksOnGap() {
+        let now = date(2026, 12, 29)
+        let workouts = [
+            snap(date(2026, 12, 29), distance: 1000),
+            snap(date(2026, 12, 15), distance: 1000)  // 上周空
+        ]
+        XCTAssertEqual(WorkoutStats.consecutiveWeekStreak(of: workouts, now: now, calendar: calendar), 1)
+        XCTAssertEqual(WorkoutStats.consecutiveWeekStreak(of: [], now: now, calendar: calendar), 0)
+    }
+}

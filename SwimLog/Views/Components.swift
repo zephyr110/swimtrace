@@ -87,6 +87,22 @@ struct GoalLegendRow: View {
                 }
                 ProgressView(value: progress.fraction)
                     .tint(color)
+                HStack {
+                    if progress.remainingMeters > 0 {
+                        Text("还差 \(SwimFormat.meters(progress.remainingMeters)) 米")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("已达成")
+                            .foregroundStyle(color)
+                    }
+                    Spacer()
+                    if progress.remainingMeters > 0 {
+                        Text("剩 \(GoalCalculator.daysRemaining(in: progress.interval)) 天")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.caption2)
+                .monospacedDigit()
             }
         }
     }
@@ -130,5 +146,28 @@ struct WorkoutRow: View {
         }
         .padding(12)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+// MARK: - 指标小卡
+
+/// 详情 / 概览用的小指标卡
+struct StatTile: View {
+    var title: String
+    var value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle(cornerRadius: 18)
     }
 }

@@ -6,6 +6,7 @@ struct WorkoutDetailView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Query(sort: \SwimWorkout.date, order: .reverse) private var workouts: [SwimWorkout]
     @State private var showEdit = false
     @State private var showDeleteDialog = false
 
@@ -15,6 +16,18 @@ struct WorkoutDetailView: View {
         let splits = workout.splits
         guard !splits.isEmpty else { return nil }
         return splits.indices.min(by: { splits[$0].seconds < splits[$1].seconds })
+    }
+
+    private var averageSplitSeconds: Double? {
+        let splits = workout.splits
+        guard !splits.isEmpty else { return nil }
+        return splits.reduce(0) { $0 + $1.seconds } / Double(splits.count)
+    }
+
+    /// 这次训练刷新了哪些距离的个人最速
+    private var freshBests: [PersonalBest] {
+        PersonalBestCalculator.personalBests(from: workouts.map(\.snapshot))
+            .filter { $0.workoutID == workout.id }
     }
 
     var body: some View {
@@ -85,6 +98,17 @@ struct WorkoutDetailView: View {
             Text("\(SwimFormat.fullDate(workout.date)) \(SwimFormat.weekday(workout.date))")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+            if !freshBests.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Image(systemName: "trophy.fill")
+                        .font(.caption)
+                    Text("刷新个人最速：\(freshBests.map { "\($0.distanceMeters) 米" }.joined(separator: " · "))")
+                        .font(.caption.weight(.semibold))
+                        .multilineTextAlignment(.leading)
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 8)
+            }
         }
         .frame(maxWidth: .infinity)
         .cardStyle()
@@ -92,46 +116,39 @@ struct WorkoutDetailView: View {
 
     private var statsGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            statCard(title: "用时", value: SwimFormat.duration(workout.durationSeconds))
-            statCard(
+            StatTile(title: "用时", value: SwimFormat.duration(workout.durationSeconds))
+            StatTile(
                 title: "平均配速",
                 value: PaceCalculator.avgPacePer100(snapshot).map { "\(SwimFormat.pace($0))/100米" } ?? "—"
             )
-            statCard(title: "泳姿", value: workout.stroke.displayName)
-            statCard(title: "泳池长度", value: "\(workout.poolLengthMeters) 米")
+            StatTile(title: "泳姿", value: workout.stroke.displayName)
+            StatTile(title: "泳池长度", value: "\(workout.poolLengthMeters) 米")
         }
-    }
-
-    private func statCard(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle(cornerRadius: 18)
     }
 
     private var splitsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(alignment: .firstTextBaseline) {
                 Text("每 50 米分段")
                     .font(.headline.weight(.bold))
                 Spacer()
+                if let average = averageSplitSeconds, workout.splits.count > 1 {
+                    Text("平均 \(SwimFormat.pace(average))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
                 if let fastest = fastestIndex {
                     Text("最快 #\(fastest + 1)")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.accent)
                         .monospacedDigit()
+                        .padding(.leading, 6)
                 }
             }
             ForEach(Array(workout.splits.enumerated()), id: \.offset) { index, split in
                 if index > 0 { Divider() }
+                let delta = averageSplitSeconds.map { split.seconds - $0 }
                 HStack {
                     Text("#\(index + 1)")
                         .font(.subheadline)
@@ -149,6 +166,12 @@ struct WorkoutDetailView: View {
                             .foregroundStyle(Theme.accent)
                     }
                     Spacer()
+                    if let delta, workout.splits.count > 1 {
+                        Text(Self.deltaText(delta))
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(delta < -0.05 ? Theme.exerciseGreen : .secondary)
+                    }
                     Text(SwimFormat.pace(split.seconds))
                         .font(.subheadline.weight(index == fastestIndex ? .bold : .regular))
                         .monospacedDigit()
@@ -157,6 +180,12 @@ struct WorkoutDetailView: View {
             }
         }
         .cardStyle()
+    }
+
+    /// 与平均每段的差值："-1.2" / "+0.8" / "±0.0"，单位秒
+    private static func deltaText(_ delta: Double) -> String {
+        if abs(delta) < 0.05 { return "±0.0" }
+        return String(format: "%+.1f", delta)
     }
 
     private var notesCard: some View {
