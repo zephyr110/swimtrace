@@ -1,6 +1,13 @@
 import SwiftUI
 import SwiftData
 
+private struct PeriodCrossing: Identifiable {
+    let period: GoalPeriod
+    let meters: Int
+    let crossing: StraitCrossing
+    var id: String { period.id }
+}
+
 struct SummaryView: View {
     @Binding var showAddWorkout: Bool
     @State private var showSettings: Bool = DebugLaunch.opensSettings
@@ -44,6 +51,7 @@ struct SummaryView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     goalCard
+                    crossingSection
                     weekSection
                     recentSection
                 }
@@ -119,6 +127,34 @@ struct SummaryView: View {
             }
         }
         .cardStyle()
+    }
+
+    /// 周 / 月 / 年里程换算成的横渡海峡卡（未达最小海峡宽度不显示）
+    @ViewBuilder
+    private var crossingSection: some View {
+        let cards = periodCrossings
+        if !cards.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("横渡海峡")
+                    .font(.system(size: 20, weight: .bold))
+                    .padding(.horizontal, 4)
+                ForEach(cards) { item in
+                    StraitCardView(period: item.period, meters: item.meters, crossing: item.crossing)
+                }
+            }
+        }
+    }
+
+    private var periodCrossings: [PeriodCrossing] {
+        let pairs: [(GoalPeriod, Int)] = [
+            (.week, weekProgress.currentMeters),
+            (.month, monthProgress.currentMeters),
+            (.year, yearProgress.currentMeters)
+        ]
+        return pairs.compactMap { period, meters in
+            guard let crossing = StraitCatalog.crossing(for: meters) else { return nil }
+            return PeriodCrossing(period: period, meters: meters, crossing: crossing)
+        }
     }
 
     private var weekSection: some View {
