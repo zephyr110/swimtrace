@@ -2,8 +2,23 @@ import SwiftUI
 import SwiftData
 
 struct HistoryView: View {
+    enum CalendarMode: String, CaseIterable, Identifiable {
+        case month = "月"
+        case year = "年"
+
+        var id: String { rawValue }
+    }
+
+    private struct YearMonthGrid: Identifiable {
+        var month: Date
+        var days: [CalendarDay]
+
+        var id: Date { month }
+    }
+
     @Binding var showAddWorkout: Bool
 
+    @State private var mode: CalendarMode = DebugLaunch.historyShowsYear ? .year : .month
     @State private var monthAnchor: Date = Date()
     @State private var selectedDay: Date = Date()
     @State private var path: [UUID] = DebugLaunch.historyDetailWorkoutID.map { [$0] } ?? []
@@ -34,12 +49,41 @@ struct HistoryView: View {
         workouts.filter { calendar.isDate($0.date, inSameDayAs: selectedDay) }
     }
 
+    // MARK: - 年维度数据
+
+    private var year: Int { calendar.component(.year, from: monthAnchor) }
+
+    private var yearMonthGrids: [YearMonthGrid] {
+        (1...12).compactMap { monthNumber in
+            calendar.date(from: DateComponents(year: year, month: monthNumber, day: 1)).map { month in
+                YearMonthGrid(
+                    month: month,
+                    days: MonthGrid.days(forMonthContaining: month, workouts: snapshots, calendar: calendar)
+                )
+            }
+        }
+    }
+
+    private var yearMaxDayDistance: Int {
+        max(1, yearMonthGrids.flatMap(\.days).map(\.distanceMeters).max() ?? 1)
+    }
+
+    private var yearTotalMeters: Int {
+        yearMonthGrids.flatMap(\.days).reduce(0) { $0 + $1.distanceMeters }
+    }
+
+    private var yearTotalCount: Int {
+        yearMonthGrids.flatMap(\.days).reduce(0) { $0 + $1.workoutCount }
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 16) {
                     calendarCard
-                    daySection
+                    if mode == .month {
+                        daySection
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -63,47 +107,91 @@ struct HistoryView: View {
                     WorkoutDetailView(workout: workout)
                 }
             }
+            .onChange(of: mode) { _, newMode in
+                if newMode == .month { selectDay(inMonthOf: monthAnchor) }
+            }
         }
     }
 
-    // MARK: - 月历卡片
+    // MARK: - 日历卡片
 
     private var calendarCard: some View {
         VStack(spacing: 12) {
+            Picker("日历维度", selection: $mode) {
+                ForEach(CalendarMode.allCases) { item in
+                    Text(item.rawValue).tag(item)
+                }
+            }
+            .pickerStyle(.segmented)
+
             HStack {
                 Button {
-                    shiftMonth(-1)
+                    shift(-1)
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.headline)
                         .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("上一月")
+                .accessibilityLabel(mode == .month ? "上一月" : "上一年")
                 Spacer()
                 VStack(spacing: 2) {
-                    Text(SwimFormat.yearMonth(monthAnchor))
+                    Text(mode == .month ? SwimFormat.yearMonth(monthAnchor) : "\(year)年")
                         .font(.headline.weight(.bold))
-                    Text(monthTotalCount > 0
-                         ? "\(monthTotalCount) 次 · \(SwimFormat.meters(monthTotalMeters)) 米"
-                         : "暂无训练")
+                    Text(headerSubtitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
                 Spacer()
                 Button {
-                    shiftMonth(1)
+                    shift(1)
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.headline)
                         .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("下一月")
+                .accessibilityLabel(mode == .month ? "下一月" : "下一年")
             }
             .foregroundStyle(.primary)
 
+            if mode == .month {
+                monthGrid
+            } else {
+                yearGrid
+                Text("点按月份查看当月日历")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .cardStyle()
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 30)
+                .onEnded { value in
+                    let dx = value.translation.width
+                    guard abs(dx) > abs(value.translation.height) else { return }
+                    shift(dx < 0 ? 1 : -1)
+                }
+        )
+    }
+
+    private var headerSubtitle: String {
+        switch mode {
+        case .month:
+            return monthTotalCount > 0
+                ? "\(monthTotalCount) 次 · \(SwimFormat.meters(monthTotalMeters)) 米"
+                : "暂无训练"
+        case .year:
+            return yearTotalCount > 0
+                ? "\(yearTotalCount) 次 · \(SwimFormat.meters(yearTotalMeters)) 米"
+                : "暂无训练"
+        }
+    }
+
+    private var monthGrid: some View {
+        VStack(spacing: 12) {
             HStack(spacing: 0) {
                 ForEach(MonthGrid.weekdaySymbols(calendar: calendar), id: \.self) { symbol in
                     Text(symbol)
@@ -124,17 +212,87 @@ struct HistoryView: View {
                 }
             }
         }
-        .cardStyle()
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 30)
-                .onEnded { value in
-                    let dx = value.translation.width
-                    guard abs(dx) > abs(value.translation.height) else { return }
-                    shiftMonth(dx < 0 ? 1 : -1)
-                }
-        )
     }
+
+    // MARK: - 年视图（12 个迷你月历）
+
+    private var yearGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 14) {
+            ForEach(yearMonthGrids) { entry in
+                monthBlock(entry)
+            }
+        }
+    }
+
+    private func monthBlock(_ entry: YearMonthGrid) -> some View {
+        let monthNumber = calendar.component(.month, from: entry.month)
+        let isAnchorMonth = calendar.isDate(entry.month, equalTo: monthAnchor, toGranularity: .month)
+        let weeks = MonthGrid.weekRows(from: entry.days, fixedWeeks: 6)
+
+        return Button {
+            openMonth(entry.month)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(monthNumber)月")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(isAnchorMonth ? Theme.accent : .primary)
+                VStack(spacing: 3) {
+                    HStack(spacing: 2) {
+                        ForEach(MonthGrid.weekdaySymbols(calendar: calendar), id: \.self) { symbol in
+                            Text(symbol)
+                                .font(.system(size: 7, weight: .medium))
+                                .foregroundStyle(.tertiary)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    ForEach(weeks.indices, id: \.self) { rowIndex in
+                        HStack(spacing: 2) {
+                            ForEach(weeks[rowIndex]) { day in
+                                miniDayCell(day)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func miniDayCell(_ day: CalendarDay) -> some View {
+        if let date = day.date {
+            let isToday = calendar.isDateInToday(date)
+            let isFuture = date > calendar.startOfDay(for: Date())
+            Circle()
+                .fill(dotColor(for: day, isFuture: isFuture))
+                .frame(width: 8, height: 8)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    if isToday {
+                        Circle()
+                            .stroke(Theme.accent, lineWidth: 1)
+                            .frame(width: 11, height: 11)
+                    }
+                }
+        } else {
+            Color.clear
+                .frame(height: 8)
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// 有训练按当年最大单日里程做深浅；空日淡灰，未来日期更淡
+    private func dotColor(for day: CalendarDay, isFuture: Bool) -> Color {
+        guard day.distanceMeters > 0 else {
+            return Color(uiColor: isFuture ? .quaternarySystemFill : .tertiarySystemFill)
+        }
+        let ratio = sqrt(Double(day.distanceMeters) / Double(yearMaxDayDistance))
+        return Theme.accent.opacity(0.35 + 0.65 * ratio)
+    }
+
+    // MARK: - 月视图日格
 
     private func dayCell(day: CalendarDay, date: Date) -> some View {
         let isToday = calendar.isDateInToday(date)
@@ -170,15 +328,41 @@ struct HistoryView: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - 翻页与选中
+
+    private func shift(_ delta: Int) {
+        switch mode {
+        case .month: shiftMonth(delta)
+        case .year: shiftYear(delta)
+        }
+    }
+
     private func shiftMonth(_ delta: Int) {
         guard let newAnchor = calendar.date(byAdding: .month, value: delta, to: monthAnchor) else { return }
         monthAnchor = newAnchor
-        // 选中新月份里最近有训练的一天，否则月首
-        if let match = workouts.first(where: { calendar.isDate($0.date, equalTo: newAnchor, toGranularity: .month) }) {
+        selectDay(inMonthOf: newAnchor)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    private func shiftYear(_ delta: Int) {
+        guard let newAnchor = calendar.date(byAdding: .year, value: delta, to: monthAnchor) else { return }
+        monthAnchor = newAnchor
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    /// 选中该月里最近有训练的一天，否则月首
+    private func selectDay(inMonthOf anchor: Date) {
+        if let match = workouts.first(where: { calendar.isDate($0.date, equalTo: anchor, toGranularity: .month) }) {
             selectedDay = match.date
-        } else if let monthStart = calendar.dateInterval(of: .month, for: newAnchor)?.start {
+        } else if let monthStart = calendar.dateInterval(of: .month, for: anchor)?.start {
             selectedDay = monthStart
         }
+    }
+
+    private func openMonth(_ month: Date) {
+        monthAnchor = month
+        mode = .month
+        selectDay(inMonthOf: month)
         UISelectionFeedbackGenerator().selectionChanged()
     }
 

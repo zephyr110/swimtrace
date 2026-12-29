@@ -26,6 +26,10 @@ enum DebugLaunch {
         ProcessInfo.processInfo.arguments.contains("-openSettings")
     }
 
+    static var historyShowsYear: Bool {
+        ProcessInfo.processInfo.arguments.contains("-historyYear")
+    }
+
     static var recordDetailDistance: Int? {
         value(after: "-recordDetail").flatMap(Int.init)
     }

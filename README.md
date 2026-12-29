@@ -69,6 +69,7 @@ xcodebuild -project SwimLog.xcodeproj -scheme SwimLog \
 | `-tab N` | 启动后切到第 N 个 Tab（0 摘要 / 1 历史 / 2 数据 / 3 纪录） |
 | `-showAddWorkout` | 直接弹出添加训练表单 |
 | `-openSettings` | 直接弹出设置页 |
+| `-historyYear` | 历史页以年视图启动（12 个迷你月历） |
 | `-recordDetail <米>` | 深链到某个距离的纪录详情，如 `-recordDetail 100` |
 | `-historyDetail <UUID>` | 深链到某条训练详情（配合种子数据的固定 id） |
 

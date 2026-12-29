@@ -56,6 +56,25 @@ final class MonthGridTests: XCTestCase {
         XCTAssertEqual(day6?.workoutCount, 0)
     }
 
+    func testWeekRowsPadToWholeWeeks() {
+        // 2026-12 周日开头：2 个前置空白 + 31 天 = 33 格 → 补成 35 格 / 5 行
+        let calendar = makeCalendar(firstWeekday: 1)
+        let days = MonthGrid.days(forMonthContaining: date(2026, 12, 15), workouts: [], calendar: calendar)
+        let rows = MonthGrid.weekRows(from: days)
+
+        XCTAssertEqual(rows.count, 5)
+        XCTAssertTrue(rows.allSatisfy { $0.count == 7 })
+        XCTAssertEqual(rows.flatMap { $0 }.filter { $0.date != nil }.count, 31)
+        XCTAssertEqual(rows.last?.filter { $0.date == nil }.count, 2)
+
+        // 迷你月历：统一 6 行，2 月（4 周）也被补齐
+        let feb = MonthGrid.days(forMonthContaining: date(2026, 2, 15), workouts: [], calendar: calendar)
+        XCTAssertEqual(MonthGrid.weekRows(from: feb).count, 4)
+        let febFixed = MonthGrid.weekRows(from: feb, fixedWeeks: 6)
+        XCTAssertEqual(febFixed.count, 6)
+        XCTAssertEqual(febFixed.flatMap { $0 }.filter { $0.date != nil }.count, 28)
+    }
+
     func testWeekdaySymbolsRotateWithFirstWeekday() {
         XCTAssertEqual(
             MonthGrid.weekdaySymbols(calendar: makeCalendar(firstWeekday: 1)),

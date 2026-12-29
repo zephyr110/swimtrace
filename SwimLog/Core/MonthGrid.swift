@@ -52,4 +52,19 @@ enum MonthGrid {
         }
         return days
     }
+
+    /// 把 days 补齐为整周行（尾行补空白格），供迷你月历使用。
+    /// fixedWeeks 非空时补齐到固定行数（迷你月历统一 6 行，行高才对齐）
+    static func weekRows(from days: [CalendarDay], fixedWeeks: Int? = nil) -> [[CalendarDay]] {
+        var total = days.count
+        if let fixedWeeks {
+            total = max(total, fixedWeeks * 7)
+        }
+        let paddedCount = (total + 6) / 7 * 7
+        var padded = days
+        for offset in 0..<(paddedCount - days.count) {
+            padded.append(CalendarDay(id: -(offset + 1), date: nil, dayNumber: 0, distanceMeters: 0, workoutCount: 0))
+        }
+        return stride(from: 0, to: padded.count, by: 7).map { Array(padded[$0..<($0 + 7)]) }
+    }
 }
