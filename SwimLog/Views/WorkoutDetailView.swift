@@ -58,15 +58,12 @@ struct WorkoutDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    openSharePreview()
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                }
-                .accessibilityLabel("分享训练")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button {
+                        openSharePreview()
+                    } label: {
+                        Label("分享海报", systemImage: "square.and.arrow.up")
+                    }
                     Button {
                         showEdit = true
                     } label: {
