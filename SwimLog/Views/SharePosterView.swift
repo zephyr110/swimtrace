@@ -234,7 +234,7 @@ struct WorkoutSharePoster: View {
                     yStart: .value("基准", baseline),
                     yEnd: .value("用时", point.seconds)
                 )
-                .interpolationMethod(.linear)
+                .interpolationMethod(.catmullRom)
                 .foregroundStyle(
                     LinearGradient(
                         colors: [Theme.accent.opacity(0.30), Theme.accent.opacity(0.03)],
@@ -246,7 +246,7 @@ struct WorkoutSharePoster: View {
                     x: .value("分段", point.index),
                     y: .value("用时", point.seconds)
                 )
-                .interpolationMethod(.linear)
+                .interpolationMethod(.catmullRom)
                 .foregroundStyle(Theme.accent)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 if points.count <= 24 {

@@ -67,7 +67,11 @@ struct RecordDetailView: View {
         let hi = values.max() ?? 0
         let span = hi - lo
         let pad = span > 0 ? span * 0.15 : 1
-        let domain: [Double] = [hi + pad, max(0, lo - pad)]
+        let worldRecord = WorldRecords.menLongCourseFreestyle[distance]
+        let top = hi + pad
+        // 有世界纪录时纵轴下沿伸到纪录线以下，给标注留出空间
+        let bottom = worldRecord.map { max(0, min(lo - pad, $0 - (top - $0) * 0.1)) } ?? max(0, lo - pad)
+        let domain: [Double] = [top, bottom]
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("纪录走势")
@@ -78,7 +82,7 @@ struct RecordDetailView: View {
                         x: .value("日期", point.date),
                         y: .value("成绩", point.timeSeconds)
                     )
-                    .interpolationMethod(.stepEnd)
+                    .interpolationMethod(.catmullRom)
                     .foregroundStyle(Theme.accent)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                     PointMark(
@@ -87,6 +91,16 @@ struct RecordDetailView: View {
                     )
                     .foregroundStyle(Theme.accent)
                     .symbolSize(24)
+                }
+                if let worldRecord {
+                    RuleMark(y: .value("世界纪录", worldRecord))
+                        .foregroundStyle(Color.primary.opacity(0.35))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                        .annotation(position: .top, alignment: .trailing, spacing: 4) {
+                            Text("世界纪录 \(SwimFormat.raceTime(worldRecord))")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                 }
             }
             .chartYScale(domain: domain)
@@ -113,6 +127,11 @@ struct RecordDetailView: View {
                         }
                     }
                 }
+            }
+            if worldRecord != nil {
+                Text("参考：男子长池自由泳世界纪录")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
         }
         .cardStyle()
