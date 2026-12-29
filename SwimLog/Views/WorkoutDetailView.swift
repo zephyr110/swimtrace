@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct WorkoutDetailView: View {
     let workout: SwimWorkout
@@ -9,6 +10,8 @@ struct WorkoutDetailView: View {
     @Query(sort: \SwimWorkout.date, order: .reverse) private var workouts: [SwimWorkout]
     @State private var showEdit = false
     @State private var showDeleteDialog = false
+    @State private var sharePayload: SharePosterPayload?
+    @State private var didAutoShare = false
 
     private var snapshot: WorkoutSnapshot { workout.snapshot }
 
@@ -51,6 +54,14 @@ struct WorkoutDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    openSharePreview()
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("分享训练")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
                         showEdit = true
@@ -70,12 +81,29 @@ struct WorkoutDetailView: View {
         .sheet(isPresented: $showEdit) {
             WorkoutFormView(workout: workout)
         }
+        .sheet(item: $sharePayload) { payload in
+            SharePreviewSheet(image: payload.image)
+        }
         .confirmationDialog("删除这次训练？", isPresented: $showDeleteDialog, titleVisibility: .visible) {
             Button("删除训练", role: .destructive) {
                 deleteWorkout()
             }
             Button("取消", role: .cancel) {}
         }
+        .onAppear {
+            guard DebugLaunch.showsSharePreview, !didAutoShare else { return }
+            didAutoShare = true
+            // 等导航推入动画结束再弹，否则 sheet 会和转场抢时序渲染成空页
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                openSharePreview()
+            }
+        }
+    }
+
+    /// 渲染全屏海报并弹出预览
+    private func openSharePreview() {
+        guard let image = SharePosterRenderer.render(workout: workout, freshBests: freshBests) else { return }
+        sharePayload = SharePosterPayload(image: image)
     }
 
     private var headerCard: some View {

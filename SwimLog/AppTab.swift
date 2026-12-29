@@ -30,6 +30,11 @@ enum DebugLaunch {
         ProcessInfo.processInfo.arguments.contains("-historyYear")
     }
 
+    /// 训练详情自动弹出分享预览（配合 -historyDetail）
+    static var showsSharePreview: Bool {
+        ProcessInfo.processInfo.arguments.contains("-sharePoster")
+    }
+
     static var recordDetailDistance: Int? {
         value(after: "-recordDetail").flatMap(Int.init)
     }
