@@ -116,6 +116,41 @@ enum DebugSeeder {
 
         // 一条无分段的旧训练
         context.insert(makeWorkout(daysAgo: 3, distance: 600, stroke: .freestyle, poolLength: 50, withSplits: false, notes: "未分段，按总用时记录"))
+
+        // 公开水域：西湖环湖合成轨迹（约 2.2 公里，无分段）
+        let lakeCenterLat = 30.2460
+        let lakeCenterLon = 120.1440
+        let routeCount = 72
+        let lakeRoute: [SwimRoutePoint] = (0...routeCount).map { i in
+            let angle = Double(i) / Double(routeCount) * 2 * .pi
+            return SwimRoutePoint(
+                latitude: lakeCenterLat + sin(angle) * 0.00315,  // 约 350 米半径
+                longitude: lakeCenterLon + cos(angle) * 0.00364  // 30°N 处经度收缩的补偿
+            )
+        }
+        let lakeDistance = RouteCalculator.distanceMeters(of: lakeRoute)
+        let lakeDuration = (Double(lakeDistance) / 100 * 115).rounded()  // 约 1:55/100米
+        let lakeRouteTimed = lakeRoute.enumerated().map { index, point in
+            SwimRoutePoint(
+                latitude: point.latitude,
+                longitude: point.longitude,
+                elapsedSeconds: lakeDuration * Double(index) / Double(routeCount)
+            )
+        }
+        context.insert(
+            SwimWorkout(
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000099") ?? UUID(),
+                date: date(daysAgo: 5, hour: 8),
+                distanceMeters: lakeDistance,
+                durationSeconds: lakeDuration,
+                poolLengthMeters: 0,
+                stroke: .freestyle,
+                splits: [],
+                isOpenWater: true,
+                route: lakeRouteTimed,
+                notes: "西湖公开水域 · GPS 轨迹"
+            )
+        )
     }
 }
 #endif

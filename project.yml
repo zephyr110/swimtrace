@@ -44,6 +44,9 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSHealthShareUsageDescription: 泳迹读取你 Apple 健康中的游泳训练记录（距离、用时与分段），用于导入并生成游泳记录。
+        NSLocationWhenInUseUsageDescription: 泳迹记录公开水域训练时使用你的位置，绘制 GPS 轨迹并计算游泳距离。
+        UIBackgroundModes:
+          - location
     entitlements:
       path: Config/SwimLog.entitlements
       properties:

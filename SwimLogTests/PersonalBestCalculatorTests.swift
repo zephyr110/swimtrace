@@ -64,4 +64,22 @@ final class PersonalBestCalculatorTests: XCTestCase {
         XCTAssertEqual(progression.map(\.timeSeconds), [70, 68, 66])
         XCTAssertEqual(progression.map(\.workoutID), [w1.id, w2.id, w4.id])
     }
+
+    func testOpenWaterIgnored() {
+        // 公开水域即使成绩更快也不计入泳池最速
+        let pool = snap(distance: 50, splits: splits([40]))
+        let openWater = WorkoutSnapshot(
+            id: UUID(),
+            date: Date(),
+            distanceMeters: 1500,
+            durationSeconds: 600,
+            splits: splits([20, 20]),
+            isOpenWater: true
+        )
+        let bests = PersonalBestCalculator.personalBests(from: [pool, openWater])
+        XCTAssertEqual(bests.first { $0.distanceMeters == 50 }?.timeSeconds, 40)
+        XCTAssertNil(bests.first { $0.distanceMeters == 1500 })
+        XCTAssertNil(bests.first { $0.distanceMeters == 100 })
+        XCTAssertTrue(PersonalBestCalculator.progression(for: 50, in: [openWater]).isEmpty)
+    }
 }

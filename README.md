@@ -5,6 +5,7 @@
 ## 功能
 
 - **训练记录**：手动录入（每 50 米分段或总用时）＋ 从 Apple 健康导入游泳训练（自动跳过已导入）；泳池长度支持 25 / 50 米与自定义
+- **公开水域**：GPS 实时记录（地图轨迹、距离/用时/配速、暂停继续、锁屏后台记录），详情页展示真实地图轨迹；支持手动录入公开水域训练与从 Apple 健康导入（公开水域无泳池长度与分段，不参与泳池个人最速）
 - **日历视图**：按月或全年（12 个迷你月历）查看记录，有训练的日子显示里程柱 / 圆点，点选某天查看当天训练
 - **里程目标**：周 / 月 / 年目标（米），摘要页三环 + 进度条 + 「还差 X 米 · 剩 N 天」（周从周一开始）
 - **摘要**：本周概览（次数 / 时长 / 平均配速 / 连续训练周数）与最近训练
@@ -75,9 +76,12 @@ xcodebuild -project SwimLog.xcodeproj -scheme SwimLog \
 | `-recordDetail <米>` | 深链到某个距离的纪录详情，如 `-recordDetail 100` |
 | `-historyDetail <UUID>` | 深链到某条训练详情（配合种子数据的固定 id） |
 | `-sharePoster` | 配合 `-historyDetail`：进入详情后自动弹出分享预览 |
+| `-openWaterRecord` | 摘要页启动后直接打开公开水域记录页 |
+| `-openWaterStart` | 配合 `-openWaterRecord`：进入记录页后自动开始 GPS 记录（模拟器可配合 `xcrun simctl location booted set <lat>,<lon>` 喂点） |
 
 ## HealthKit 与 iCloud 说明
 
 - 真机运行需在 Xcode 中为 SwimLog target 选择自己的 Team，并在开发者账号里启用 HealthKit 与 iCloud（CloudKit）能力；`project.yml` 已声明 `iCloud.com.zephyr.swimlog` 容器与 HealthKit entitlement。
 - 未登录 iCloud 或容器不可用时，`Persistence` 会自动回落为本机存储，设置页显示「未启用 · 仅本机存储」。
-- 健康导入会创建系统授权弹窗，需用户允许读取「体能训练」与「游泳距离」。分段由 lap 事件换算：25 米池两趟合一段、50 米池一趟一段、100 米池一趟拆两段。
+- 健康导入会创建系统授权弹窗，需用户允许读取「体能训练」与「游泳距离」。分段由 lap 事件换算：25 米池两趟合一段、50 米池一趟一段、100 米池一趟拆两段；公开水域（泳池位置元数据 = openWater）导入后无分段、无泳池长度。
+- 公开水域记录需要定位权限（`NSLocationWhenInUseUsageDescription`）；`UIBackgroundModes` 声明了 `location`，锁屏后轨迹仍会继续记录。种子数据含一条带合成环湖轨迹的公开水域训练（id 末尾 `…0099`）。

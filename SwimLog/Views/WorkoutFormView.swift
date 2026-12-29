@@ -11,6 +11,7 @@ struct WorkoutFormView: View {
     @State private var date: Date
     @State private var distanceText: String
     @State private var stroke: SwimStroke
+    @State private var isOpenWater: Bool
     /// 25 / 50 / 0（自定义）
     @State private var poolChoice: Int
     @State private var customPoolText: String
@@ -30,8 +31,9 @@ struct WorkoutFormView: View {
             _date = State(initialValue: workout.date)
             _distanceText = State(initialValue: "\(workout.distanceMeters)")
             _stroke = State(initialValue: workout.stroke)
-            if workout.poolLengthMeters == 25 || workout.poolLengthMeters == 50 {
-                _poolChoice = State(initialValue: workout.poolLengthMeters)
+            _isOpenWater = State(initialValue: workout.isOpenWater)
+            if workout.isOpenWater || workout.poolLengthMeters == 25 || workout.poolLengthMeters == 50 {
+                _poolChoice = State(initialValue: workout.isOpenWater ? 50 : workout.poolLengthMeters)
                 _customPoolText = State(initialValue: "")
             } else {
                 _poolChoice = State(initialValue: 0)
@@ -47,6 +49,7 @@ struct WorkoutFormView: View {
             _date = State(initialValue: Date())
             _distanceText = State(initialValue: "")
             _stroke = State(initialValue: .freestyle)
+            _isOpenWater = State(initialValue: false)
             _poolChoice = State(initialValue: 50)
             _customPoolText = State(initialValue: "")
             _useSplits = State(initialValue: true)
@@ -102,6 +105,9 @@ struct WorkoutFormView: View {
             .onChange(of: useSplits) { _, newValue in
                 if newValue { resizeSplits() }
             }
+            .onChange(of: isOpenWater) { _, open in
+                if open { useSplits = false }
+            }
         }
     }
 
@@ -153,28 +159,35 @@ struct WorkoutFormView: View {
                 }
                 .pickerStyle(.menu)
                 .tint(Theme.accent)
-                HStack {
-                    Text("泳池长度")
-                    Spacer()
-                    Picker("泳池长度", selection: $poolChoice) {
-                        Text("25 米").tag(25)
-                        Text("50 米").tag(50)
-                        Text("自定义").tag(0)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 220)
+                Picker("水域", selection: $isOpenWater) {
+                    Text("泳池").tag(false)
+                    Text("公开水域").tag(true)
                 }
-                if poolChoice == 0 {
+                .pickerStyle(.segmented)
+                if !isOpenWater {
                     HStack {
-                        Text("自定义长度")
+                        Text("泳池长度")
                         Spacer()
-                        TextField("0", text: $customPoolText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 90)
-                            .monospacedDigit()
-                        Text("米")
-                            .foregroundStyle(.secondary)
+                        Picker("泳池长度", selection: $poolChoice) {
+                            Text("25 米").tag(25)
+                            Text("50 米").tag(50)
+                            Text("自定义").tag(0)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 220)
+                    }
+                    if poolChoice == 0 {
+                        HStack {
+                            Text("自定义长度")
+                            Spacer()
+                            TextField("0", text: $customPoolText)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 90)
+                                .monospacedDigit()
+                            Text("米")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -185,9 +198,11 @@ struct WorkoutFormView: View {
     private var timingSection: some View {
         Section("计时") {
             Group {
-                Toggle("按每 50 米分段录入", isOn: $useSplits)
-                    .tint(Theme.accent)
-                if useSplits {
+                if !isOpenWater {
+                    Toggle("按每 50 米分段录入", isOn: $useSplits)
+                        .tint(Theme.accent)
+                }
+                if useSplits && !isOpenWater {
                     if let count = validSplitCount {
                         HStack {
                             Text("共 \(count) 段")
@@ -253,7 +268,7 @@ struct WorkoutFormView: View {
 
     private var notesSection: some View {
         Section("备注") {
-            TextField("训练感受、泳道……", text: $notes, axis: .vertical)
+            TextField(isOpenWater ? "天气、水温、水域……" : "训练感受、泳道……", text: $notes, axis: .vertical)
                 .lineLimit(2...5)
                 .listRowBackground(Theme.card)
         }
@@ -275,7 +290,7 @@ struct WorkoutFormView: View {
             fail("请填写有效的距离（米）。")
             return
         }
-        guard distance % 50 == 0 else {
+        if !isOpenWater, distance % 50 != 0 {
             fail("距离需为 50 米的整数倍。")
             return
         }
@@ -283,7 +298,7 @@ struct WorkoutFormView: View {
         var splits: [SwimSplit] = []
         var duration: Double = 0
 
-        if useSplits {
+        if useSplits && !isOpenWater {
             guard splitTexts.count == distance / 50 else { return }
             for (index, text) in splitTexts.enumerated() {
                 guard let seconds = Self.parseSeconds(text) else {
@@ -310,7 +325,9 @@ struct WorkoutFormView: View {
         let cleanedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let resolvedPoolLength: Int
-        if poolChoice == 0 {
+        if isOpenWater {
+            resolvedPoolLength = 0
+        } else if poolChoice == 0 {
             guard let value = Int(customPoolText.trimmingCharacters(in: .whitespaces)), value > 0 else {
                 fail("请填写有效的泳池长度（米）。")
                 return
@@ -327,6 +344,9 @@ struct WorkoutFormView: View {
             editing.poolLengthMeters = resolvedPoolLength
             editing.stroke = stroke
             editing.splits = splits
+            editing.isOpenWater = isOpenWater
+            // 改为泳池记录时清掉旧轨迹；保持公开水域则保留 GPS 轨迹
+            if !isOpenWater { editing.route = [] }
             editing.notes = cleanedNotes
         } else {
             let workout = SwimWorkout(
@@ -336,6 +356,7 @@ struct WorkoutFormView: View {
                 poolLengthMeters: resolvedPoolLength,
                 stroke: stroke,
                 splits: splits,
+                isOpenWater: isOpenWater,
                 notes: cleanedNotes
             )
             context.insert(workout)

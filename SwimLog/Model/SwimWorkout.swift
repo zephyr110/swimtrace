@@ -18,6 +18,10 @@ final class SwimWorkout {
     var strokeRaw: String = SwimStroke.freestyle.rawValue
     /// 每 50 米分段（可空：无分段的训练只参与「整次恰好等于 D」的最速候选）
     var splits: [SwimSplit] = []
+    /// 公开水域：没有泳池长度与分段，可带 GPS 轨迹
+    var isOpenWater: Bool = false
+    /// 公开水域 GPS 轨迹（泳池训练为空）
+    var route: [SwimRoutePoint] = []
     var notes: String = ""
     var sourceRaw: String = WorkoutSource.manual.rawValue
     /// 来自 Apple 健康时记录 HKWorkout 的 UUID，用于去重
@@ -32,6 +36,8 @@ final class SwimWorkout {
         poolLengthMeters: Int = 50,
         stroke: SwimStroke = .freestyle,
         splits: [SwimSplit] = [],
+        isOpenWater: Bool = false,
+        route: [SwimRoutePoint] = [],
         notes: String = "",
         source: WorkoutSource = .manual,
         healthKitUUID: UUID? = nil
@@ -43,6 +49,8 @@ final class SwimWorkout {
         self.poolLengthMeters = poolLengthMeters
         self.strokeRaw = stroke.rawValue
         self.splits = splits
+        self.isOpenWater = isOpenWater
+        self.route = route
         self.notes = notes
         self.sourceRaw = source.rawValue
         self.healthKitUUID = healthKitUUID
@@ -62,7 +70,8 @@ final class SwimWorkout {
             date: date,
             distanceMeters: distanceMeters,
             durationSeconds: durationSeconds,
-            splits: splits
+            splits: splits,
+            isOpenWater: isOpenWater
         )
     }
 }

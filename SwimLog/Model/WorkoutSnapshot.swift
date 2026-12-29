@@ -7,4 +7,5 @@ struct WorkoutSnapshot: Identifiable, Hashable {
     var distanceMeters: Int
     var durationSeconds: Double
     var splits: [SwimSplit]
+    var isOpenWater: Bool = false
 }

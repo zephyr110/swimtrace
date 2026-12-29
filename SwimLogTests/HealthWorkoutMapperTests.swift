@@ -43,4 +43,11 @@ final class HealthWorkoutMapperTests: XCTestCase {
         XCTAssertTrue(HealthWorkoutMapper.splits(fromLapDurations: [], totalDistance: 1500).isEmpty)
         XCTAssertTrue(HealthWorkoutMapper.splits(fromLapDurations: [20], totalDistance: 25).isEmpty)
     }
+
+    func testOpenWaterLocationMapping() {
+        XCTAssertTrue(HealthWorkoutMapper.isOpenWater(fromLocationRaw: 2))
+        XCTAssertFalse(HealthWorkoutMapper.isOpenWater(fromLocationRaw: 1))
+        XCTAssertFalse(HealthWorkoutMapper.isOpenWater(fromLocationRaw: 0))
+        XCTAssertFalse(HealthWorkoutMapper.isOpenWater(fromLocationRaw: nil))
+    }
 }

@@ -4,6 +4,7 @@ import SwiftData
 struct SummaryView: View {
     @Binding var showAddWorkout: Bool
     @State private var showSettings: Bool = DebugLaunch.opensSettings
+    @State private var showOpenWaterRecord: Bool = DebugLaunch.opensOpenWaterRecorder
 
     @Query(sort: \SwimWorkout.date, order: .reverse) private var workouts: [SwimWorkout]
     @Query private var goalsList: [SwimGoals]
@@ -62,13 +63,22 @@ struct SummaryView: View {
                     .accessibilityLabel("设置")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showAddWorkout = true
+                    Menu {
+                        Button {
+                            showAddWorkout = true
+                        } label: {
+                            Label("添加训练", systemImage: "plus")
+                        }
+                        Button {
+                            showOpenWaterRecord = true
+                        } label: {
+                            Label("记录公开水域", systemImage: "figure.open.water.swim")
+                        }
                     } label: {
                         Image(systemName: "plus")
                             .font(.headline)
                     }
-                    .accessibilityLabel("添加训练")
+                    .accessibilityLabel("添加")
                 }
             }
             .navigationDestination(for: UUID.self) { id in
@@ -78,6 +88,9 @@ struct SummaryView: View {
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
+            }
+            .fullScreenCover(isPresented: $showOpenWaterRecord) {
+                OpenWaterRecordView()
             }
         }
     }
@@ -140,7 +153,7 @@ struct SummaryView: View {
                         .foregroundStyle(Theme.accent)
                     Text("还没有训练记录")
                         .font(.headline)
-                    Text("手动添加或从 Apple 健康导入游泳训练。")
+                    Text("手动添加、从 Apple 健康导入，或记录公开水域轨迹。")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

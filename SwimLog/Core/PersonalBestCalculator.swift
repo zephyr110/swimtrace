@@ -31,7 +31,8 @@ enum PersonalBestCalculator {
     /// - 有分段：滚动窗口找「累计距离 ≥ 目标距离」的最快连续窗口
     /// - 无分段：仅当总距离恰好等于目标距离时计入（取总用时）
     static func bestEffort(for distance: Int, in workout: WorkoutSnapshot) -> Double? {
-        guard distance > 0 else { return nil }
+        // 公开水域受水流、波浪影响且无分段，不参与泳池最速
+        guard distance > 0, !workout.isOpenWater else { return nil }
         if !workout.splits.isEmpty {
             return bestWindow(in: workout.splits, covering: distance)
         }

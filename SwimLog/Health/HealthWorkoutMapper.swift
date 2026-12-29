@@ -14,6 +14,11 @@ enum HealthWorkoutMapper {
         }
     }
 
+    /// HKMetadataKeySwimmingLocationType 原始值 → 是否公开水域（未知按泳池处理）
+    static func isOpenWater(fromLocationRaw raw: Int?) -> Bool {
+        raw == 2  // HKWorkoutSwimmingLocationType.openWater
+    }
+
     /// 把「每趟时长」换算成每 50 米分段。
     /// - 25 米池：每 2 趟合一段；100 米池：每趟拆 2 段
     /// - 50 米池：1 趟 1 段

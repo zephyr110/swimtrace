@@ -58,6 +58,9 @@ struct WorkoutSharePoster: View {
         VStack(spacing: 14) {
             headerCard
             statsGrid
+            if workout.isOpenWater, !workout.route.isEmpty {
+                routeCard
+            }
             if !workout.splits.isEmpty {
                 splitsCard
             }
@@ -77,7 +80,7 @@ struct WorkoutSharePoster: View {
                 Circle()
                     .fill(strokeColor.opacity(0.22))
                     .frame(width: 60, height: 60)
-                Image(systemName: "figure.pool.swim")
+                Image(systemName: workout.isOpenWater ? "figure.open.water.swim" : "figure.pool.swim")
                     .font(.system(size: 25, weight: .semibold))
                     .foregroundStyle(strokeColor)
             }
@@ -114,7 +117,10 @@ struct WorkoutSharePoster: View {
                 PaceCalculator.avgPacePer100(workout.snapshot).map { "\(SwimFormat.pace($0))/100米" } ?? "—"
             )
             posterStat("泳姿", workout.stroke.displayName)
-            posterStat("泳池长度", "\(workout.poolLengthMeters) 米")
+            posterStat(
+                workout.isOpenWater ? "类型" : "泳池长度",
+                workout.isOpenWater ? "公开水域" : "\(workout.poolLengthMeters) 米"
+            )
         }
     }
 
@@ -132,6 +138,59 @@ struct WorkoutSharePoster: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(PosterPalette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    // MARK: - 公开水域轨迹
+
+    private var routeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("轨迹")
+                    .font(.headline.weight(.bold))
+                Spacer()
+                Text("\(workout.route.count) 个记录点")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            // 离线海报用不了 MapKit，只画轨迹本身的形状
+            Canvas { context, size in
+                let points = Self.normalizedTrace(workout.route, in: size)
+                guard let first = points.first, let last = points.last else { return }
+                var line = Path()
+                line.move(to: first)
+                for point in points.dropFirst() { line.addLine(to: point) }
+                context.stroke(
+                    line,
+                    with: .color(Theme.accent),
+                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)
+                )
+                context.fill(Path(ellipseIn: CGRect(x: first.x - 5, y: first.y - 5, width: 10, height: 10)), with: .color(Theme.accent))
+                context.fill(Path(ellipseIn: CGRect(x: last.x - 5, y: last.y - 5, width: 10, height: 10)), with: .color(Theme.exerciseGreen))
+            }
+            .frame(height: 200)
+        }
+        .posterCard()
+    }
+
+    /// 经纬度按等距投影归一化进画布（北朝上、保持长宽比）
+    private static func normalizedTrace(_ route: [SwimRoutePoint], in size: CGSize) -> [CGPoint] {
+        guard !route.isEmpty, size.width > 0, size.height > 0 else { return [] }
+        let cosLat = cos(route[0].latitude * .pi / 180)
+        let projected = route.map { (x: $0.longitude * cosLat * 111_320, y: -$0.latitude * 111_320) }
+        let minX = projected.map(\.x).min() ?? 0
+        let maxX = projected.map(\.x).max() ?? 0
+        let minY = projected.map(\.y).min() ?? 0
+        let maxY = projected.map(\.y).max() ?? 0
+        let spanX = max(maxX - minX, 1)
+        let spanY = max(maxY - minY, 1)
+        let inset: Double = 16
+        let scale = min((size.width - inset * 2) / spanX, (size.height - inset * 2) / spanY)
+        let offsetX = (size.width - spanX * scale) / 2
+        let offsetY = (size.height - spanY * scale) / 2
+        return projected.map {
+            CGPoint(x: offsetX + ($0.x - minX) * scale, y: offsetY + ($0.y - minY) * scale)
+        }
     }
 
     private var splitsCard: some View {

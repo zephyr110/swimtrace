@@ -24,11 +24,17 @@
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
 	<string>泳迹读取你 Apple 健康中的游泳训练记录（距离、用时与分段），用于导入并生成游泳记录。</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>泳迹记录公开水域训练时使用你的位置，绘制 GPS 轨迹并计算游泳距离。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

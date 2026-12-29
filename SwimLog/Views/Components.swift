@@ -119,7 +119,7 @@ struct WorkoutRow: View {
                 Circle()
                     .fill(Theme.strokeColor(workout.stroke).opacity(0.22))
                     .frame(width: 42, height: 42)
-                Image(systemName: "figure.pool.swim")
+                Image(systemName: workout.isOpenWater ? "figure.open.water.swim" : "figure.pool.swim")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.strokeColor(workout.stroke))
             }
@@ -127,9 +127,12 @@ struct WorkoutRow: View {
                 Text("\(SwimFormat.meters(workout.distanceMeters)) 米")
                     .font(.headline.weight(.bold))
                     .monospacedDigit()
-                Text("\(workout.stroke.displayName) · \(SwimFormat.monthDay(workout.date))")
+                Text(workout.isOpenWater
+                    ? "公开水域 · \(SwimFormat.monthDay(workout.date))"
+                    : "\(workout.stroke.displayName) · \(SwimFormat.monthDay(workout.date))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {

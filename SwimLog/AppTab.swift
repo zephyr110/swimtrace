@@ -35,6 +35,16 @@ enum DebugLaunch {
         ProcessInfo.processInfo.arguments.contains("-sharePoster")
     }
 
+    /// 摘要页自动打开公开水域记录页
+    static var opensOpenWaterRecorder: Bool {
+        ProcessInfo.processInfo.arguments.contains("-openWaterRecord")
+    }
+
+    /// 配合 -openWaterRecord：进入记录页后自动开始记录
+    static var autoStartsOpenWaterRecording: Bool {
+        ProcessInfo.processInfo.arguments.contains("-openWaterStart")
+    }
+
     static var recordDetailDistance: Int? {
         value(after: "-recordDetail").flatMap(Int.init)
     }

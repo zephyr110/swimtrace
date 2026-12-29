@@ -38,6 +38,9 @@ struct WorkoutDetailView: View {
             VStack(spacing: 16) {
                 headerCard
                 statsGrid
+                if workout.isOpenWater, !workout.route.isEmpty {
+                    routeCard
+                }
                 if !workout.splits.isEmpty {
                     splitsCard
                 }
@@ -112,7 +115,7 @@ struct WorkoutDetailView: View {
                 Circle()
                     .fill(Theme.strokeColor(workout.stroke).opacity(0.22))
                     .frame(width: 58, height: 58)
-                Image(systemName: "figure.pool.swim")
+                Image(systemName: workout.isOpenWater ? "figure.open.water.swim" : "figure.pool.swim")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(Theme.strokeColor(workout.stroke))
             }
@@ -150,8 +153,28 @@ struct WorkoutDetailView: View {
                 value: PaceCalculator.avgPacePer100(snapshot).map { "\(SwimFormat.pace($0))/100米" } ?? "—"
             )
             StatTile(title: "泳姿", value: workout.stroke.displayName)
-            StatTile(title: "泳池长度", value: "\(workout.poolLengthMeters) 米")
+            if workout.isOpenWater {
+                StatTile(title: "类型", value: "公开水域")
+            } else {
+                StatTile(title: "泳池长度", value: "\(workout.poolLengthMeters) 米")
+            }
         }
+    }
+
+    private var routeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("轨迹")
+                    .font(.headline.weight(.bold))
+                Spacer()
+                Text("\(workout.route.count) 个记录点")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            RouteMapView(route: workout.route)
+        }
+        .cardStyle()
     }
 
     private var splitsCard: some View {

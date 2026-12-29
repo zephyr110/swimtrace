@@ -115,7 +115,9 @@ final class HealthKitImporter {
         guard totalDistance >= 50 else { return nil }
 
         let metadata = hk.metadata ?? [:]
-        let isPool = (metadata[HKMetadataKeySwimmingLocationType] as? Int) == HKWorkoutSwimmingLocationType.pool.rawValue
+        let locationRaw = metadata[HKMetadataKeySwimmingLocationType] as? Int
+        let isOpenWater = HealthWorkoutMapper.isOpenWater(fromLocationRaw: locationRaw)
+        let isPool = locationRaw == HKWorkoutSwimmingLocationType.pool.rawValue
         let lapDurations: [Double] = (hk.workoutEvents ?? [])
             .filter { $0.type == .lap }
             .map { $0.dateInterval.duration }
@@ -125,15 +127,17 @@ final class HealthKitImporter {
         )
 
         let splits: [SwimSplit]
-        if isPool || lapDurations.count >= 2 {
+        if !isOpenWater, isPool || lapDurations.count >= 2 {
             splits = HealthWorkoutMapper.splits(fromLapDurations: lapDurations, totalDistance: totalDistance)
         } else {
             splits = []
         }
 
-        // 依据单趟平均长度推断泳池长度
+        // 依据单趟平均长度推断泳池长度；公开水域没有泳池长度
         var poolLength = 50
-        if !lapDurations.isEmpty {
+        if isOpenWater {
+            poolLength = 0
+        } else if !lapDurations.isEmpty {
             let avgLap = Double(totalDistance) / Double(lapDurations.count)
             poolLength = abs(avgLap - 25) < 8 ? 25 : 50
         }
@@ -145,6 +149,7 @@ final class HealthKitImporter {
             poolLengthMeters: poolLength,
             stroke: stroke,
             splits: splits,
+            isOpenWater: isOpenWater,
             source: .appleHealth,
             healthKitUUID: hk.uuid
         )
