@@ -110,7 +110,8 @@ struct RecordDetailView: View {
                     AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
                     AxisValueLabel {
                         if let v = value.as(Double.self) {
-                            Text(SwimFormat.pace(v))
+                            // 短距离成绩不足 1 分钟，整秒刻度会读成 "0:20" 丢掉百分秒
+                            Text(distance <= 100 ? SwimFormat.raceTime(v) : SwimFormat.pace(v))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }

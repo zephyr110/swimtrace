@@ -9,7 +9,7 @@ private struct PeriodCrossing: Identifiable {
 }
 
 struct SummaryView: View {
-    @Binding var showAddWorkout: Bool
+    var onAddWorkout: () -> Void
     @State private var showSettings: Bool = DebugLaunch.opensSettings
     @State private var showOpenWaterRecord: Bool = DebugLaunch.opensOpenWaterRecorder
 
@@ -32,10 +32,16 @@ struct SummaryView: View {
         GoalCalculator.progress(for: .year, goalMeters: goals?.yearlyMeters ?? 0, workouts: snapshots)
     }
 
+    private var weekInterval: DateInterval {
+        GoalCalculator.interval(for: .week, containing: Date(), calendar: GoalCalculator.makeCalendar())
+    }
+
     private var weekSummary: WorkoutStats.Summary {
-        let calendar = GoalCalculator.makeCalendar()
-        let interval = GoalCalculator.interval(for: .week, containing: Date(), calendar: calendar)
-        return WorkoutStats.summary(of: snapshots, in: interval)
+        WorkoutStats.summary(of: snapshots, in: weekInterval)
+    }
+
+    private var weekActiveDays: Int {
+        WorkoutStats.activeDays(of: snapshots, in: weekInterval)
     }
 
     private var streakWeeks: Int {
@@ -73,7 +79,7 @@ struct SummaryView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
-                            showAddWorkout = true
+                            onAddWorkout()
                         } label: {
                             Label("添加训练", systemImage: "plus")
                         }
@@ -160,6 +166,7 @@ struct SummaryView: View {
                 .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                StatTile(title: "里程", value: "\(SwimFormat.meters(weekSummary.distanceMeters)) 米")
                 StatTile(title: "训练次数", value: "\(weekSummary.count) 次")
                 StatTile(
                     title: "训练时长",
@@ -169,6 +176,7 @@ struct SummaryView: View {
                     title: "平均配速",
                     value: weekSummary.avgPacePer100.map { "\(SwimFormat.pace($0))/100米" } ?? "—"
                 )
+                StatTile(title: "训练天数", value: "\(weekActiveDays) 天")
                 StatTile(title: "连续训练", value: "\(streakWeeks) 周")
             }
         }
@@ -187,7 +195,7 @@ struct SummaryView: View {
                     Text("还没有训练记录")
                         .font(.headline)
                     Button {
-                        showAddWorkout = true
+                        onAddWorkout()
                     } label: {
                         Text("添加训练")
                             .font(.subheadline.weight(.semibold))

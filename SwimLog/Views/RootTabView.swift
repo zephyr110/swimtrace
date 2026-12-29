@@ -2,19 +2,19 @@ import SwiftUI
 
 struct RootTabView: View {
     @State private var selection: AppTab = DebugLaunch.initialTab
-    @State private var showAddWorkout: Bool = DebugLaunch.showsAddWorkout
+    @State private var newWorkout: NewWorkoutRequest? = DebugLaunch.showsAddWorkout ? NewWorkoutRequest(date: Date()) : nil
 
     var body: some View {
         TabView(selection: $selection) {
-            SummaryView(showAddWorkout: $showAddWorkout)
+            SummaryView(onAddWorkout: { newWorkout = NewWorkoutRequest(date: Date()) })
                 .tabItem { Label("摘要", systemImage: "square.grid.2x2.fill") }
                 .tag(AppTab.summary)
 
-            HistoryView(showAddWorkout: $showAddWorkout)
+            HistoryView(onAddWorkout: { newWorkout = NewWorkoutRequest(date: $0) })
                 .tabItem { Label("历史", systemImage: "calendar") }
                 .tag(AppTab.history)
 
-            PaceView()
+            PaceView(onAddWorkout: { newWorkout = NewWorkoutRequest(date: Date()) })
                 .tabItem { Label("数据", systemImage: "chart.xyaxis.line") }
                 .tag(AppTab.data)
 
@@ -23,8 +23,8 @@ struct RootTabView: View {
                 .tag(AppTab.records)
         }
         .tint(Theme.accent)
-        .sheet(isPresented: $showAddWorkout) {
-            WorkoutFormView()
+        .sheet(item: $newWorkout) { request in
+            WorkoutFormView(defaultDate: request.date)
         }
     }
 }

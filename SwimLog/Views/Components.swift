@@ -1,4 +1,23 @@
 import SwiftUI
+import UIKit
+
+// MARK: - 键盘
+
+extension View {
+    /// 数字键盘没有回车键，在键盘上方加一个「完成」收起键盘
+    func keyboardDoneToolbar() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("完成") {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+                    )
+                }
+            }
+        }
+    }
+}
 
 // MARK: - 活动圆环
 

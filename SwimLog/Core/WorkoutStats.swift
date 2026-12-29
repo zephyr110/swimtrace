@@ -29,6 +29,18 @@ enum WorkoutStats {
         return summary
     }
 
+    /// 区间（左闭右开）内有训练的天数
+    static func activeDays(
+        of workouts: [WorkoutSnapshot],
+        in interval: DateInterval,
+        calendar: Calendar = GoalCalculator.makeCalendar()
+    ) -> Int {
+        let days = workouts
+            .filter { $0.date >= interval.start && $0.date < interval.end }
+            .map { calendar.startOfDay(for: $0.date) }
+        return Set(days).count
+    }
+
     /// 连续训练周数（周一开始）。本周还没练则从上周起算，遇到空周即停。
     static func consecutiveWeekStreak(
         of workouts: [WorkoutSnapshot],

@@ -16,7 +16,7 @@ struct HistoryView: View {
         var id: Date { month }
     }
 
-    @Binding var showAddWorkout: Bool
+    var onAddWorkout: (Date) -> Void
 
     @State private var mode: CalendarMode = DebugLaunch.historyShowsYear ? .year : .month
     @State private var monthAnchor: Date = Date()
@@ -102,7 +102,7 @@ struct HistoryView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        showAddWorkout = true
+                        onAddWorkout(newWorkoutDate())
                     } label: {
                         Image(systemName: "plus")
                             .font(.headline)
@@ -382,6 +382,16 @@ struct HistoryView: View {
         UISelectionFeedbackGenerator().selectionChanged()
     }
 
+    /// 添加训练表单的默认日期：所选那天沿用当前时间（选的是今天则直接用现在）
+    private func newWorkoutDate() -> Date {
+        let now = Date()
+        guard !calendar.isDate(selectedDay, inSameDayAs: now) else { return now }
+        let time = calendar.dateComponents([.hour, .minute], from: now)
+        return calendar.date(
+            bySettingHour: time.hour ?? 0, minute: time.minute ?? 0, second: 0, of: selectedDay
+        ) ?? selectedDay
+    }
+
     // MARK: - 选中日
 
     private var daySection: some View {
@@ -406,7 +416,7 @@ struct HistoryView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Button {
-                        showAddWorkout = true
+                        onAddWorkout(newWorkoutDate())
                     } label: {
                         Text("添加训练")
                             .font(.subheadline.weight(.semibold))

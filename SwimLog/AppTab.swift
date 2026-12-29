@@ -7,6 +7,12 @@ enum AppTab: Int, Hashable, CaseIterable {
     case records
 }
 
+/// 添加训练请求：带上表单的默认日期（历史页按所选日期预填）
+struct NewWorkoutRequest: Identifiable {
+    let id = UUID()
+    var date: Date
+}
+
 /// 调试启动参数（截图 / 深链验证用）
 enum DebugLaunch {
     static var initialTab: AppTab {

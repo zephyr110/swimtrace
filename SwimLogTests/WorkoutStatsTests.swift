@@ -39,6 +39,19 @@ final class WorkoutStatsTests: XCTestCase {
         XCTAssertEqual(totals.avgPacePer100!, 120, accuracy: 0.0001)
     }
 
+    func testActiveDaysCountsDistinctDaysInInterval() {
+        let interval = GoalCalculator.interval(for: .week, containing: date(2026, 12, 29), calendar: calendar)
+        let workouts = [
+            snap(date(2026, 12, 27), distance: 900),            // 上周日，排除
+            snap(date(2026, 12, 28, 7), distance: 1000),
+            snap(date(2026, 12, 28, 19), distance: 800),         // 同日第二次，不重复计
+            snap(date(2026, 12, 29), distance: 1500),
+            snap(date(2027, 1, 4, 0), distance: 500)             // 右边界，排除
+        ]
+        XCTAssertEqual(WorkoutStats.activeDays(of: workouts, in: interval, calendar: calendar), 2)
+        XCTAssertEqual(WorkoutStats.activeDays(of: [], in: interval, calendar: calendar), 0)
+    }
+
     func testConsecutiveWeekStreak() {
         // 2026-12-30 周三，本周从 12-28 起
         let now = date(2026, 12, 30)

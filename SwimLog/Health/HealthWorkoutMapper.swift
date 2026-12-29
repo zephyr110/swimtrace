@@ -51,17 +51,29 @@ enum HealthWorkoutMapper {
         }
     }
 
-    /// HKWorkout 关联统计值（划水总数 / 心率均值 / 动态千卡总量）→ 进阶指标；缺失或非正值返回 nil
+    /// HKWorkout 关联统计值（划水总数 / 心率均值 / 动态千卡总量 / 水温均值）→ 进阶指标；缺失或越界返回 nil
     static func metrics(
         strokeSum: Double?,
         heartRateAverage: Double?,
-        activeEnergySum: Double?
+        activeEnergySum: Double?,
+        waterTemperature: Double? = nil
     ) -> HealthWorkoutMetrics {
         HealthWorkoutMetrics(
             strokeCount: positiveInt(strokeSum),
             averageHeartRate: positiveInt(heartRateAverage),
-            activeEnergyKcal: positiveInt(activeEnergySum)
+            activeEnergyKcal: positiveInt(activeEnergySum),
+            waterTemperatureCelsius: temperature(waterTemperature)
         )
+    }
+
+    /// 与训练窗口 [start, end) 重叠的水温样本（Apple Watch Ultra 游泳时自动记录）→ 均值；无有效样本返回 nil
+    static func averageWaterTemperature(of samples: [TemperatureSample], from start: Date, to end: Date) -> Double? {
+        let values = samples
+            .filter { $0.start >= start && $0.start < end }
+            .map(\.value)
+            .filter { $0.isFinite && (-2...45).contains($0) }
+        guard !values.isEmpty else { return nil }
+        return temperature(values.reduce(0, +) / Double(values.count))
     }
 
     private static func positiveInt(_ value: Double?) -> Int? {
@@ -69,6 +81,17 @@ enum HealthWorkoutMapper {
         let rounded = Int(value.rounded())
         return rounded > 0 ? rounded : nil
     }
+
+    private static func temperature(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, (-2...45).contains(value) else { return nil }
+        return (value * 10).rounded() / 10
+    }
+}
+
+/// Apple 健康的水温样本（摄入时已换算成 °C）
+struct TemperatureSample: Equatable {
+    var start: Date
+    var value: Double
 }
 
 /// Apple 健康导入的进阶指标
@@ -76,4 +99,5 @@ struct HealthWorkoutMetrics: Equatable {
     var strokeCount: Int?
     var averageHeartRate: Int?
     var activeEnergyKcal: Int?
+    var waterTemperatureCelsius: Double? = nil
 }

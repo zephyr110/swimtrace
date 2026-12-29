@@ -67,4 +67,27 @@ final class HealthWorkoutMapperTests: XCTestCase {
         let tiny = HealthWorkoutMapper.metrics(strokeSum: 0.3, heartRateAverage: 0.4, activeEnergySum: 0.49)
         XCTAssertEqual(tiny, HealthWorkoutMetrics(strokeCount: nil, averageHeartRate: nil, activeEnergyKcal: nil))
     }
+
+    func testMetricsWaterTemperature() {
+        let metrics = HealthWorkoutMapper.metrics(strokeSum: nil, heartRateAverage: nil, activeEnergySum: nil, waterTemperature: 26.46)
+        XCTAssertEqual(metrics.waterTemperatureCelsius, 26.5)
+        // 越界视为无效
+        XCTAssertNil(HealthWorkoutMapper.metrics(strokeSum: nil, heartRateAverage: nil, activeEnergySum: nil, waterTemperature: 80).waterTemperatureCelsius)
+        XCTAssertNil(HealthWorkoutMapper.metrics(strokeSum: nil, heartRateAverage: nil, activeEnergySum: nil, waterTemperature: .nan).waterTemperatureCelsius)
+    }
+
+    func testAverageWaterTemperatureInWorkoutWindow() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let end = Date(timeIntervalSince1970: 4_600)
+        let samples = [
+            TemperatureSample(start: Date(timeIntervalSince1970: 900), value: 20),   // 训练前，排除
+            TemperatureSample(start: Date(timeIntervalSince1970: 1_000), value: 26), // 左闭，计入
+            TemperatureSample(start: Date(timeIntervalSince1970: 2_500), value: 27),
+            TemperatureSample(start: Date(timeIntervalSince1970: 4_600), value: 30), // 右开，排除
+            TemperatureSample(start: Date(timeIntervalSince1970: 2_000), value: 90)  // 越界值，剔除
+        ]
+        XCTAssertEqual(HealthWorkoutMapper.averageWaterTemperature(of: samples, from: start, to: end), 26.5)
+        XCTAssertNil(HealthWorkoutMapper.averageWaterTemperature(of: [], from: start, to: end))
+        XCTAssertNil(HealthWorkoutMapper.averageWaterTemperature(of: [samples[0]], from: start, to: end))
+    }
 }

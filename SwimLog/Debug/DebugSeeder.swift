@@ -115,6 +115,7 @@ enum DebugSeeder {
                 strokeCount: strokeCount,
                 averageHeartRate: baseHeartRate(stroke) + rng.int(-5...5),
                 activeEnergyKcal: Int((duration / 60 * rng.double(8.5...11.5)).rounded()),
+                waterTemperatureCelsius: poolLength == 25 ? 27.0 : 26.5,
                 notes: notes
             )
         }
@@ -180,6 +181,8 @@ enum DebugSeeder {
                 strokeCount: Int((Double(lakeDistance) / 25 * 17 * 0.95).rounded()),
                 averageHeartRate: 142,
                 activeEnergyKcal: Int((lakeDuration / 60 * 10.5).rounded()),
+                waterTemperatureCelsius: 12.0,
+                airTemperatureCelsius: 7.0,
                 notes: "西湖公开水域 · GPS 轨迹"
             )
         )

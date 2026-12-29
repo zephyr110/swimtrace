@@ -183,6 +183,12 @@ struct WorkoutDetailView: View {
         if let kcal = workout.activeEnergyKcal {
             items.append(("动态千卡", "\(kcal) 千卡"))
         }
+        if let water = workout.waterTemperatureCelsius {
+            items.append(("水温", SwimFormat.temperature(water)))
+        }
+        if let air = workout.airTemperatureCelsius {
+            items.append(("气温", SwimFormat.temperature(air)))
+        }
         return items
     }
 

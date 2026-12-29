@@ -57,6 +57,8 @@ struct PaceView: View {
         var id: String { stroke.rawValue }
     }
 
+    var onAddWorkout: () -> Void
+
     @Query(sort: \SwimWorkout.date, order: .forward) private var workouts: [SwimWorkout]
 
     @State private var mode: PaceMode = .per100
@@ -192,9 +194,22 @@ struct PaceView: View {
                     Image(systemName: "chart.xyaxis.line")
                         .font(.system(size: 30))
                         .foregroundStyle(.secondary)
-                    Text("暂无配速数据")
+                    Text(workouts.isEmpty ? "暂无配速数据" : "所选时间范围内暂无训练")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    if workouts.isEmpty {
+                        Button {
+                            onAddWorkout()
+                        } label: {
+                            Text("添加训练")
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 12)
+                                .background(Theme.accent.opacity(0.16), in: Capsule())
+                                .foregroundStyle(Theme.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 200)

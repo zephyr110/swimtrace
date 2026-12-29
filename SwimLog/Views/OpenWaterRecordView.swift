@@ -272,8 +272,9 @@ struct OpenWaterRecordView: View {
 
     private func finish() {
         let result = recorder.stop()
+        let startedAt = recorder.startedAt ?? Date()
         let workout = SwimWorkout(
-            date: recorder.startedAt ?? Date(),
+            date: startedAt,
             distanceMeters: result.distanceMeters,
             durationSeconds: result.durationSeconds.rounded(),
             poolLengthMeters: 0,
@@ -286,6 +287,20 @@ struct OpenWaterRecordView: View {
         try? context.save()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         dismiss()
+        attachWeather(to: workout, route: result.route, startedAt: startedAt, durationSeconds: result.durationSeconds)
+    }
+
+    /// 训练已保存，异步补当时当地气温 / 海表温度，取到再写回；失败静默
+    private func attachWeather(to workout: SwimWorkout, route: [SwimRoutePoint], startedAt: Date, durationSeconds: Double) {
+        guard let spot = WeatherClient.spot(route: route, startedAt: startedAt, durationSeconds: durationSeconds) else { return }
+        let modelContext = context
+        Task { @MainActor in
+            let snapshot = await WeatherClient.fetch(spot)
+            guard snapshot.airTemperatureCelsius != nil || snapshot.waterTemperatureCelsius != nil else { return }
+            if let air = snapshot.airTemperatureCelsius { workout.airTemperatureCelsius = air }
+            if let water = snapshot.waterTemperatureCelsius { workout.waterTemperatureCelsius = water }
+            try? modelContext.save()
+        }
     }
 
     private func discard() {

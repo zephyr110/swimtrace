@@ -29,6 +29,9 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
+            .scrollDismissesKeyboard(.interactively)
+            .keyboardDoneToolbar()
+            .interactiveDismissDisabled()
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -127,7 +130,7 @@ struct SettingsView: View {
             defer { isImporting = false }
             do {
                 let result = try await importer.importWorkouts(into: context)
-                lastImportSummary = "\(SwimFormat.monthDay(Date()))导入：新增 \(result.imported) 条，跳过 \(result.skippedExisting) 条"
+                lastImportSummary = "\(SwimFormat.monthDay(Date())) · \(result.message)"
                 alertMessage = result.message
             } catch let error as HealthImportError {
                 alertMessage = error.errorDescription ?? "导入失败"
@@ -160,7 +163,7 @@ struct SettingsView: View {
                 HStack {
                     Text("版本")
                     Spacer()
-                    Text("1.0")
+                    Text(appVersion)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -169,6 +172,14 @@ struct SettingsView: View {
     }
 
     // MARK: - 逻辑
+
+    /// "1.0 (1)"：版本号 + 构建号，来自 Info.plist
+    private var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String ?? "1"
+        return "\(short) (\(build))"
+    }
 
     private func saveGoals() {
         let goals = goalsList.first ?? {

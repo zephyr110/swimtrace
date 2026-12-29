@@ -25,7 +25,7 @@ enum HealthImportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unavailable: "此设备不支持 Apple 健康，或系统未提供健康数据"
-        case .denied: "未获得读取健康数据的权限，请在 设置 > 健康 > 数据访问 中允许泳迹读取"
+        case .denied: "未获得读取健康数据的权限，请前往 设置 > 健康 > 数据访问与设备 允许泳迹读取"
         }
     }
 }
@@ -45,11 +45,18 @@ final class HealthKitImporter {
               let heartRateType = HKQuantityType.quantityType(forIdentifier: .heartRate) else {
             throw HealthImportError.unavailable
         }
-        let typesToRead: Set<HKObjectType> = [workoutType, distanceType, strokeType, energyType, heartRateType]
+        let waterTemperatureType = HKQuantityType(.waterTemperature)
+        let typesToRead: Set<HKObjectType> = [workoutType, distanceType, strokeType, energyType, heartRateType, waterTemperatureType]
 
         try await requestAuthorization(typesToRead: typesToRead)
 
         let hkWorkouts = try await fetchSwimmingWorkouts()
+
+        // 水温样本（Apple Watch Ultra 游泳时自动记录）是补充数据，读不到不影响导入
+        var temperatureSamples: [TemperatureSample] = []
+        if let earliest = hkWorkouts.map(\.startDate).min(), let latest = hkWorkouts.map(\.endDate).max() {
+            temperatureSamples = (try? await fetchWaterTemperatures(from: earliest, to: latest)) ?? []
+        }
 
         let existing = Set(try context.fetch(FetchDescriptor<SwimWorkout>()).compactMap(\.healthKitUUID))
         var imported = 0
@@ -63,7 +70,7 @@ final class HealthKitImporter {
                 continue
             }
             seen.insert(hk.uuid)
-            guard let workout = Self.map(hk) else {
+            guard let workout = Self.map(hk, temperatureSamples: temperatureSamples) else {
                 skippedInvalid += 1
                 continue
             }
@@ -109,9 +116,32 @@ final class HealthKitImporter {
         }
     }
 
+    private func fetchWaterTemperatures(from start: Date, to end: Date) async throws -> [TemperatureSample] {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[TemperatureSample], Error>) in
+            let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
+            let sort = [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+            let query = HKSampleQuery(
+                sampleType: HKQuantityType(.waterTemperature),
+                predicate: predicate,
+                limit: HKObjectQueryNoLimit,
+                sortDescriptors: sort
+            ) { _, samples, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    let converted = (samples as? [HKQuantitySample] ?? []).map {
+                        TemperatureSample(start: $0.startDate, value: $0.quantity.doubleValue(for: .degreeCelsius()))
+                    }
+                    continuation.resume(returning: converted)
+                }
+            }
+            store.execute(query)
+        }
+    }
+
     // MARK: - Mapping
 
-    private static func map(_ hk: HKWorkout) -> SwimWorkout? {
+    private static func map(_ hk: HKWorkout, temperatureSamples: [TemperatureSample]) -> SwimWorkout? {
         let distanceValue = hk.statistics(for: HKQuantityType(.distanceSwimming))?
             .sumQuantity()?.doubleValue(for: .meter()) ?? 0
         let totalDistance = Int(distanceValue.rounded())
@@ -145,14 +175,17 @@ final class HealthKitImporter {
             poolLength = abs(avgLap - 25) < 8 ? 25 : 50
         }
 
-        // 与本次训练关联的统计：划水总数、心率均值、动态千卡总量
+        // 与本次训练关联的统计：划水总数、心率均值、动态千卡总量、训练窗口内的水温均值
         let metrics = HealthWorkoutMapper.metrics(
             strokeSum: hk.statistics(for: HKQuantityType(.swimmingStrokeCount))?
                 .sumQuantity()?.doubleValue(for: .count()),
             heartRateAverage: hk.statistics(for: HKQuantityType(.heartRate))?
                 .averageQuantity()?.doubleValue(for: HKUnit.count().unitDivided(by: .minute())),
             activeEnergySum: hk.statistics(for: HKQuantityType(.activeEnergyBurned))?
-                .sumQuantity()?.doubleValue(for: .kilocalorie())
+                .sumQuantity()?.doubleValue(for: .kilocalorie()),
+            waterTemperature: HealthWorkoutMapper.averageWaterTemperature(
+                of: temperatureSamples, from: hk.startDate, to: hk.endDate
+            )
         )
 
         return SwimWorkout(
@@ -166,6 +199,7 @@ final class HealthKitImporter {
             strokeCount: metrics.strokeCount,
             averageHeartRate: metrics.averageHeartRate,
             activeEnergyKcal: metrics.activeEnergyKcal,
+            waterTemperatureCelsius: metrics.waterTemperatureCelsius,
             source: .appleHealth,
             healthKitUUID: hk.uuid
         )

@@ -22,13 +22,15 @@ struct WorkoutFormView: View {
     @State private var strokesText: String
     @State private var heartRateText: String
     @State private var caloriesText: String
+    @State private var waterTempText: String
+    @State private var airTempText: String
     @State private var notes: String
     @State private var showError = false
     @State private var errorMessage = ""
 
-    private static let distancePresets = [200, 400, 500, 800, 1000, 1500, 2000, 3000, 3800]
+    private static let distancePresets = [50, 100, 200, 400, 500, 800, 1000, 1500, 2000, 3000, 3800]
 
-    init(workout: SwimWorkout? = nil) {
+    init(workout: SwimWorkout? = nil, defaultDate: Date = Date()) {
         editing = workout
         if let workout {
             _date = State(initialValue: workout.date)
@@ -50,13 +52,15 @@ struct WorkoutFormView: View {
             _strokesText = State(initialValue: workout.strokeCount.map(String.init) ?? "")
             _heartRateText = State(initialValue: workout.averageHeartRate.map(String.init) ?? "")
             _caloriesText = State(initialValue: workout.activeEnergyKcal.map(String.init) ?? "")
+            _waterTempText = State(initialValue: Self.trimmedTemperature(workout.waterTemperatureCelsius))
+            _airTempText = State(initialValue: Self.trimmedTemperature(workout.airTemperatureCelsius))
             _notes = State(initialValue: workout.notes)
         } else {
-            _date = State(initialValue: Date())
+            _date = State(initialValue: defaultDate)
             _distanceText = State(initialValue: "")
             _stroke = State(initialValue: .freestyle)
             _isOpenWater = State(initialValue: false)
-            _poolChoice = State(initialValue: 50)
+            _poolChoice = State(initialValue: 25)
             _customPoolText = State(initialValue: "")
             _useSplits = State(initialValue: true)
             _splitTexts = State(initialValue: [])
@@ -65,6 +69,8 @@ struct WorkoutFormView: View {
             _strokesText = State(initialValue: "")
             _heartRateText = State(initialValue: "")
             _caloriesText = State(initialValue: "")
+            _waterTempText = State(initialValue: "")
+            _airTempText = State(initialValue: "")
             _notes = State(initialValue: "")
         }
     }
@@ -93,6 +99,9 @@ struct WorkoutFormView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
+            .scrollDismissesKeyboard(.interactively)
+            .keyboardDoneToolbar()
+            .interactiveDismissDisabled()
             .navigationTitle(editing == nil ? "添加训练" : "编辑训练")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -212,6 +221,11 @@ struct WorkoutFormView: View {
                 if !isOpenWater {
                     Toggle("按每 50 米分段录入", isOn: $useSplits)
                         .tint(Theme.accent)
+                    if useSplits, validSplitCount == nil, let distance = distanceValue, distance > 0 {
+                        Text("分段录入要求距离为 50 米的整数倍，当前距离将按总用时保存。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if useSplits && !isOpenWater, let count = validSplitCount {
                     HStack {
@@ -277,18 +291,27 @@ struct WorkoutFormView: View {
                 metricRow("划水次数", unit: "次", text: $strokesText)
                 metricRow("平均心率", unit: "次/分", text: $heartRateText)
                 metricRow("动态千卡", unit: "千卡", text: $caloriesText)
+                metricRow("水温", unit: "°C", text: $waterTempText, keyboard: .numbersAndPunctuation)
+                if isOpenWater {
+                    metricRow("气温", unit: "°C", text: $airTempText, keyboard: .numbersAndPunctuation)
+                }
             }
             .listRowBackground(Theme.card)
         }
     }
 
     /// 留空的指标行，占位符用破折号表示选填
-    private func metricRow(_ title: String, unit: String, text: Binding<String>) -> some View {
+    private func metricRow(
+        _ title: String,
+        unit: String,
+        text: Binding<String>,
+        keyboard: UIKeyboardType = .numberPad
+    ) -> some View {
         HStack {
             Text(title)
             Spacer()
             TextField("—", text: text)
-                .keyboardType(.numberPad)
+                .keyboardType(keyboard)
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .frame(width: 90)
@@ -299,7 +322,7 @@ struct WorkoutFormView: View {
 
     private var notesSection: some View {
         Section("备注") {
-            TextField(isOpenWater ? "天气、水温、水域……" : "训练感受、泳道……", text: $notes, axis: .vertical)
+            TextField(isOpenWater ? "天气、水域、泳况……" : "训练感受、泳道……", text: $notes, axis: .vertical)
                 .lineLimit(2...5)
                 .listRowBackground(Theme.card)
         }
@@ -321,16 +344,13 @@ struct WorkoutFormView: View {
             fail("请填写有效的距离（米）。")
             return
         }
-        if !isOpenWater, distance % 50 != 0 {
-            fail("距离需为 50 米的整数倍。")
-            return
-        }
 
         var splits: [SwimSplit] = []
         var duration: Double = 0
 
-        if useSplits && !isOpenWater {
-            guard splitTexts.count == distance / 50 else { return }
+        // 距离不是 50 的整数倍时按总用时保存，与计时区显示的输入框一致
+        if useSplits && !isOpenWater, let count = validSplitCount {
+            if splitTexts.count != count { resizeSplits() }
             for (index, text) in splitTexts.enumerated() {
                 guard let seconds = Self.parseSeconds(text) else {
                     fail("第 \(index + 1) 段用时无效，请填写大于 0 的秒数。")
@@ -381,6 +401,12 @@ struct WorkoutFormView: View {
             }
         }
 
+        let waterParsed = parsedTemperature("水温", waterTempText, range: -2...45)
+        guard waterParsed.ok else { return }
+        let airParsed = parsedTemperature("气温", airTempText, range: -40...60)
+        guard airParsed.ok else { return }
+        let airTemperature = isOpenWater ? airParsed.value : nil
+
         if let editing {
             editing.date = date
             editing.distanceMeters = distance
@@ -392,6 +418,8 @@ struct WorkoutFormView: View {
             editing.strokeCount = metricValues[0]
             editing.averageHeartRate = metricValues[1]
             editing.activeEnergyKcal = metricValues[2]
+            editing.waterTemperatureCelsius = waterParsed.value
+            editing.airTemperatureCelsius = airTemperature
             // 改为泳池记录时清掉旧轨迹；保持公开水域则保留 GPS 轨迹
             if !isOpenWater { editing.route = [] }
             editing.notes = cleanedNotes
@@ -407,6 +435,8 @@ struct WorkoutFormView: View {
                 strokeCount: metricValues[0],
                 averageHeartRate: metricValues[1],
                 activeEnergyKcal: metricValues[2],
+                waterTemperatureCelsius: waterParsed.value,
+                airTemperatureCelsius: airTemperature,
                 notes: cleanedNotes
             )
             context.insert(workout)
@@ -424,6 +454,24 @@ struct WorkoutFormView: View {
     private func fail(_ message: String) {
         errorMessage = message
         showError = true
+    }
+
+    /// 温度选填：空 → nil；否则需在合理范围内
+    private func parsedTemperature(_ name: String, _ text: String, range: ClosedRange<Double>) -> (ok: Bool, value: Double?) {
+        let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        if cleaned.isEmpty { return (true, nil) }
+        guard let value = Double(cleaned), value.isFinite, range.contains(value) else {
+            fail("\(name)需为 \(Int(range.lowerBound)) ~ \(Int(range.upperBound)) °C 之间的数值。")
+            return (false, nil)
+        }
+        return (true, (value * 10).rounded() / 10)
+    }
+
+    private static func trimmedTemperature(_ value: Double?) -> String {
+        guard let value else { return "" }
+        let rounded = (value * 10).rounded() / 10
+        if rounded == rounded.rounded() { return "\(Int(rounded))" }
+        return String(format: "%.1f", rounded)
     }
 
     private static func trimmedText(_ split: SwimSplit) -> String {

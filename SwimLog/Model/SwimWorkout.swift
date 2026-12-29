@@ -22,10 +22,12 @@ final class SwimWorkout {
     var isOpenWater: Bool = false
     /// 公开水域 GPS 轨迹（泳池训练为空）
     var route: [SwimRoutePoint] = []
-    /// 进阶指标（可空）：划水次数 / 平均心率（次/分）/ 动态千卡
+    /// 进阶指标（可空）：划水次数 / 平均心率（次/分）/ 动态千卡 / 水温 / 气温（°C）
     var strokeCount: Int?
     var averageHeartRate: Int?
     var activeEnergyKcal: Int?
+    var waterTemperatureCelsius: Double?
+    var airTemperatureCelsius: Double?
     var notes: String = ""
     var sourceRaw: String = WorkoutSource.manual.rawValue
     /// 来自 Apple 健康时记录 HKWorkout 的 UUID，用于去重
@@ -45,6 +47,8 @@ final class SwimWorkout {
         strokeCount: Int? = nil,
         averageHeartRate: Int? = nil,
         activeEnergyKcal: Int? = nil,
+        waterTemperatureCelsius: Double? = nil,
+        airTemperatureCelsius: Double? = nil,
         notes: String = "",
         source: WorkoutSource = .manual,
         healthKitUUID: UUID? = nil
@@ -61,6 +65,8 @@ final class SwimWorkout {
         self.strokeCount = strokeCount
         self.averageHeartRate = averageHeartRate
         self.activeEnergyKcal = activeEnergyKcal
+        self.waterTemperatureCelsius = waterTemperatureCelsius
+        self.airTemperatureCelsius = airTemperatureCelsius
         self.notes = notes
         self.sourceRaw = source.rawValue
         self.healthKitUUID = healthKitUUID
