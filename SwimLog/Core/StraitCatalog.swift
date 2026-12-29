@@ -18,8 +18,13 @@ struct Strait: Identifiable, Equatable {
 /// 周期里程换算出的一次横渡
 struct StraitCrossing: Equatable {
     let strait: Strait
-    /// 完整横渡次数（向下取整）
-    let count: Int
+    /// 横渡次数（里程 ÷ 最窄宽度，可为小数）
+    let count: Double
+
+    /// 保留一位小数："1.1" / "1.0"
+    var countText: String {
+        String(format: "%.1f", count)
+    }
 }
 
 enum StraitCatalog {
@@ -128,7 +133,7 @@ enum StraitCatalog {
     /// 里程能完整横渡的最宽海峡；不足最小海峡返回 nil
     static func crossing(for meters: Int) -> StraitCrossing? {
         guard let strait = all.last(where: { $0.widthMeters <= meters }) else { return nil }
-        return StraitCrossing(strait: strait, count: meters / strait.widthMeters)
+        return StraitCrossing(strait: strait, count: Double(meters) / Double(strait.widthMeters))
     }
 
     /// 两端点间的弧线（二次贝塞尔，控制点沿弦的法线外推 bend 倍弦长）

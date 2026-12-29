@@ -47,23 +47,13 @@ struct StraitCardView: View {
         .frame(height: 172)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(period.title) \(SwimFormat.meters(meters)) 米，相当于横渡\(strait.name) \(crossing.count) 次，海峡最窄处约 \(strait.widthKilometersText) 公里")
+        .accessibilityLabel("\(period.title) \(SwimFormat.meters(meters)) 米，相当于横渡\(strait.name) \(crossing.countText) 次，海峡最窄处约 \(strait.widthKilometersText) 公里")
     }
 
     private var map: some View {
         Map(initialPosition: .region(region), interactionModes: []) {
             MapPolyline(coordinates: strait.route.map(\.coordinate))
                 .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
-            if let start = strait.route.first {
-                Annotation("", coordinate: start.coordinate, anchor: .bottomTrailing) {
-                    RoutePinLabel(text: "起", color: Theme.accent)
-                }
-            }
-            if strait.route.count > 1, let end = strait.route.last {
-                Annotation("", coordinate: end.coordinate, anchor: .topLeading) {
-                    RoutePinLabel(text: "终", color: Theme.exerciseGreen)
-                }
-            }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .allowsHitTesting(false)
@@ -88,7 +78,7 @@ struct StraitCardView: View {
                 Text(strait.name)
                     .font(.title3.weight(.bold))
                     .foregroundStyle(.white)
-                Text("\(crossing.count) 次")
+                Text("\(crossing.countText) 次")
                     .font(.title3.weight(.heavy))
                     .monospacedDigit()
                     .foregroundStyle(Theme.accent)

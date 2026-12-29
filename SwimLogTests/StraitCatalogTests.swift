@@ -14,34 +14,42 @@ final class StraitCatalogTests: XCTestCase {
 
         let smallest = StraitCatalog.crossing(for: 700)
         XCTAssertEqual(smallest?.strait.id, "bosphorus")
-        XCTAssertEqual(smallest?.count, 1)
+        XCTAssertEqual(smallest?.count ?? 0, 1.0, accuracy: 0.0001)
 
         let week = StraitCatalog.crossing(for: 3_500)
         XCTAssertEqual(week?.strait.id, "messina")
-        XCTAssertEqual(week?.count, 1)
+        XCTAssertEqual(week?.count ?? 0, 3_500.0 / 3_100.0, accuracy: 0.0001)
 
         let month = StraitCatalog.crossing(for: 20_198)
         XCTAssertEqual(month?.strait.id, "tsugaru")
-        XCTAssertEqual(month?.count, 1)
+        XCTAssertEqual(month?.count ?? 0, 20_198.0 / 19_500.0, accuracy: 0.0001)
 
         let year = StraitCatalog.crossing(for: 44_348)
         XCTAssertEqual(year?.strait.id, "molokai")
-        XCTAssertEqual(year?.count, 1)
+        XCTAssertEqual(year?.count ?? 0, 44_348.0 / 42_000.0, accuracy: 0.0001)
     }
 
-    func testCrossingCountFloors() {
+    func testCrossingCountBoundary() {
         let double = StraitCatalog.crossing(for: 260_000)
         XCTAssertEqual(double?.strait.id, "taiwan")
-        XCTAssertEqual(double?.count, 2)
+        XCTAssertEqual(double?.count ?? 0, 2.0, accuracy: 0.0001)
 
         // 恰好达到下一座海峡宽度时切换过去
         let justBelow = StraitCatalog.crossing(for: 129_999)
         XCTAssertEqual(justBelow?.strait.id, "bohai")
-        XCTAssertEqual(justBelow?.count, 1)
+        XCTAssertEqual(justBelow?.count ?? 0, 129_999.0 / 106_000.0, accuracy: 0.0001)
 
         let boundary = StraitCatalog.crossing(for: 130_000)
         XCTAssertEqual(boundary?.strait.id, "taiwan")
-        XCTAssertEqual(boundary?.count, 1)
+        XCTAssertEqual(boundary?.count ?? 0, 1.0, accuracy: 0.0001)
+    }
+
+    func testCrossingCountText() {
+        XCTAssertEqual(StraitCatalog.crossing(for: 700)?.countText, "1.0")
+        XCTAssertEqual(StraitCatalog.crossing(for: 3_500)?.countText, "1.1")
+        XCTAssertEqual(StraitCatalog.crossing(for: 20_198)?.countText, "1.0")
+        XCTAssertEqual(StraitCatalog.crossing(for: 44_348)?.countText, "1.1")
+        XCTAssertEqual(StraitCatalog.crossing(for: 260_000)?.countText, "2.0")
     }
 
     func testRouteLengthsMatchWidths() {
