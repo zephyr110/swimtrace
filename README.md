@@ -1,0 +1,79 @@
+# 泳迹 SwimLog
+
+一款游泳记录 iOS App，视觉语言对齐 iPhone 自带健身（Fitness）App：纯黑背景、三环配色、青色主色、大号等宽数字。
+
+## 功能
+
+- **训练记录**：手动录入（每 50 米分段或总用时）＋ 从 Apple 健康导入游泳训练（自动跳过已导入）
+- **日历视图**：按月查看记录，有训练的日子显示里程柱，点选某天查看当天训练
+- **里程目标**：周 / 月 / 年目标（米），摘要页三环 + 进度条展示（周从周一开始）
+- **配速曲线**：50 / 100 米平均配速折线图（越快越靠上），支持时间范围与口径切换；每周里程柱状图
+- **个人最速**：50 / 100 / 200 / 400 / 800 / 1000 / 1500 / 2000 / 3000 / 3800 米，从分段滚动窗口自动计算（best effort），附刷新时间线与纪录走势
+- **存储**：SwiftData 本机存储，启用 CloudKit 时自动 iCloud 同步
+
+## 技术栈
+
+- SwiftUI + SwiftData（iOS 18.0+），Swift Charts
+- HealthKit 读取（`HKWorkout` .swimming、分段 lap 事件换算每 50 米分段）
+- 工程由 [xcodegen](https://github.com/yonaskolb/XcodeGen) 从 `project.yml` 生成
+
+## 目录结构
+
+```
+project.yml                 xcodegen 工程描述（Info.plist / entitlements 也由它生成）
+SwimLog/
+  Model/                    SwiftData 模型：SwimWorkout、SwimGoals、SwimSplit、SwimStroke、WorkoutSnapshot
+  Core/                     纯计算逻辑：配速 / 最速（滚动窗口）/ 目标区间 / 月历网格 / 中文格式化
+  Persistence/              ModelContainer（CloudKit 失败时回落本机）
+  Health/                   HealthKit 导入与纯映射逻辑
+  Debug/                    演示数据种子（仅 DEBUG，由启动参数触发）
+  Views/                    四个 Tab（摘要 / 历史 / 数据 / 纪录）+ 详情、表单、设置
+SwimLogTests/               单元测试（计算器、月历、健康数据映射）
+Scripts/make_icon.swift     App 图标生成脚本
+```
+
+## 构建与运行
+
+```bash
+# 1. 生成工程（*.xcodeproj 不入库）
+xcodegen generate
+
+# 2. 构建（模拟器）
+xcodebuild -project SwimLog.xcodeproj -scheme SwimLog \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -derivedDataPath build build
+
+# 3. 安装并启动（附带演示数据）
+xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/SwimLog.app
+xcrun simctl launch booted com.zephyr.swimlog -seedDemoData
+```
+
+也可以直接用 Xcode 打开 `SwimLog.xcodeproj` 运行。
+
+## 测试
+
+```bash
+xcodebuild -project SwimLog.xcodeproj -scheme SwimLog \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -derivedDataPath build test
+```
+
+覆盖：个人最速滚动窗口、配速计算与格式化、目标区间（周一起始、左闭右开）、月历网格与按天聚合、健康数据（泳姿 / 分趟→每 50 米分段）映射。
+
+## 调试启动参数（仅 DEBUG）
+
+| 参数 | 作用 |
+| --- | --- |
+| `-seedDemoData` | 清空后写入约 30 条确定性演示训练 + 周/月/年目标 |
+| `-eraseAllData` | 清空全部数据 |
+| `-tab N` | 启动后切到第 N 个 Tab（0 摘要 / 1 历史 / 2 数据 / 3 纪录） |
+| `-showAddWorkout` | 直接弹出添加训练表单 |
+| `-openSettings` | 直接弹出设置页 |
+| `-recordDetail <米>` | 深链到某个距离的纪录详情，如 `-recordDetail 100` |
+| `-historyDetail <UUID>` | 深链到某条训练详情（配合种子数据的固定 id） |
+
+## HealthKit 与 iCloud 说明
+
+- 真机运行需在 Xcode 中为 SwimLog target 选择自己的 Team，并在开发者账号里启用 HealthKit 与 iCloud（CloudKit）能力；`project.yml` 已声明 `iCloud.com.zephyr.swimlog` 容器与 HealthKit entitlement。
+- 未登录 iCloud 或容器不可用时，`Persistence` 会自动回落为本机存储，设置页显示「未启用 · 仅本机存储」。
+- 健康导入会创建系统授权弹窗，需用户允许读取「体能训练」与「游泳距离」。分段由 lap 事件换算：25 米池两趟合一段、50 米池一趟一段、100 米池一趟拆两段。

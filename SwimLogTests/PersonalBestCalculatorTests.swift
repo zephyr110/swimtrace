@@ -1,0 +1,67 @@
+import XCTest
+@testable import SwimLog
+
+final class PersonalBestCalculatorTests: XCTestCase {
+    private func snap(_ date: Date = Date(), distance: Int, duration: Double = 0, splits: [SwimSplit] = []) -> WorkoutSnapshot {
+        WorkoutSnapshot(id: UUID(), date: date, distanceMeters: distance, durationSeconds: duration, splits: splits)
+    }
+
+    private func splits(_ seconds: [Double]) -> [SwimSplit] {
+        seconds.map { SwimSplit(distanceMeters: 50, seconds: $0) }
+    }
+
+    private func date(_ day: Int) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(day) * 86400)
+    }
+
+    func testDistancesList() {
+        XCTAssertEqual(PersonalBestCalculator.distances, [50, 100, 200, 400, 800, 1000, 1500, 2000, 3000, 3800])
+    }
+
+    func testSlidingWindowBestEffort() {
+        let workout = snap(distance: 150, splits: splits([45, 44, 46]))
+        XCTAssertEqual(PersonalBestCalculator.bestEffort(for: 50, in: workout), 44)
+        XCTAssertEqual(PersonalBestCalculator.bestEffort(for: 100, in: workout), 89)
+        XCTAssertEqual(PersonalBestCalculator.bestEffort(for: 150, in: workout), 135)
+        XCTAssertNil(PersonalBestCalculator.bestEffort(for: 200, in: workout))
+    }
+
+    func testNoSplitsOnlyExactDistance() {
+        let workout = snap(distance: 200, duration: 180)
+        XCTAssertEqual(PersonalBestCalculator.bestEffort(for: 200, in: workout), 180)
+        XCTAssertNil(PersonalBestCalculator.bestEffort(for: 100, in: workout))
+        XCTAssertNil(PersonalBestCalculator.bestEffort(for: 50, in: workout))
+    }
+
+    func testPersonalBestsAcrossWorkouts() {
+        // a：200 米分段 4×25 秒；b：200 米无分段 90 秒
+        let a = snap(distance: 200, splits: splits([25, 25, 25, 25]))
+        let b = snap(distance: 200, duration: 90)
+        let bests = PersonalBestCalculator.personalBests(from: [a, b])
+        let byDistance = Dictionary(uniqueKeysWithValues: bests.map { ($0.distanceMeters, $0) })
+
+        XCTAssertEqual(byDistance[50]?.timeSeconds, 25)
+        XCTAssertEqual(byDistance[100]?.timeSeconds, 50)
+        XCTAssertEqual(byDistance[200]?.timeSeconds, 90)
+        XCTAssertEqual(byDistance[200]?.workoutID, b.id)
+        XCTAssertNil(byDistance[400])
+    }
+
+    func testTieKeepsFirstEncountered() {
+        let first = snap(distance: 50, splits: splits([30]))
+        let second = snap(distance: 50, splits: splits([30]))
+        let bests = PersonalBestCalculator.personalBests(from: [first, second])
+        XCTAssertEqual(bests.first?.workoutID, first.id)
+    }
+
+    func testProgressionIgnoresUnorderedInputAndNonImprovements() {
+        let w1 = snap(date(1), distance: 50, splits: splits([70]))
+        let w2 = snap(date(2), distance: 50, splits: splits([68]))
+        let w3 = snap(date(3), distance: 50, splits: splits([69]))
+        let w4 = snap(date(4), distance: 50, splits: splits([66]))
+        let progression = PersonalBestCalculator.progression(for: 50, in: [w3, w1, w4, w2])
+
+        XCTAssertEqual(progression.map(\.timeSeconds), [70, 68, 66])
+        XCTAssertEqual(progression.map(\.workoutID), [w1.id, w2.id, w4.id])
+    }
+}

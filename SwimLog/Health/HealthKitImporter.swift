@@ -1,0 +1,152 @@
+import Foundation
+import HealthKit
+import SwiftData
+
+struct HealthImportResult {
+    var imported: Int
+    var skippedExisting: Int
+    var skippedInvalid: Int
+
+    var message: String {
+        if imported == 0 && skippedExisting == 0 && skippedInvalid == 0 {
+            return "没有找到游泳训练记录"
+        }
+        var parts = ["新增 \(imported) 条"]
+        if skippedExisting > 0 { parts.append("跳过已导入 \(skippedExisting) 条") }
+        if skippedInvalid > 0 { parts.append("忽略无效 \(skippedInvalid) 条") }
+        return "导入完成：" + parts.joined(separator: "，")
+    }
+}
+
+enum HealthImportError: LocalizedError {
+    case unavailable
+    case denied
+
+    var errorDescription: String? {
+        switch self {
+        case .unavailable: "此设备不支持 Apple 健康，或系统未提供健康数据"
+        case .denied: "未获得读取健康数据的权限，请在 设置 > 健康 > 数据访问 中允许泳迹读取"
+        }
+    }
+}
+
+/// 从 Apple 健康拉取游泳训练并写入 SwiftData。
+final class HealthKitImporter {
+    private let store = HKHealthStore()
+
+    @MainActor
+    func importWorkouts(into context: ModelContext) async throws -> HealthImportResult {
+        guard HKHealthStore.isHealthDataAvailable() else { throw HealthImportError.unavailable }
+
+        let workoutType = HKObjectType.workoutType()
+        guard let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceSwimming) else {
+            throw HealthImportError.unavailable
+        }
+        let typesToRead: Set<HKObjectType> = [workoutType, distanceType]
+
+        try await requestAuthorization(typesToRead: typesToRead)
+
+        let hkWorkouts = try await fetchSwimmingWorkouts()
+
+        let existing = Set(try context.fetch(FetchDescriptor<SwimWorkout>()).compactMap(\.healthKitUUID))
+        var imported = 0
+        var skippedExisting = 0
+        var skippedInvalid = 0
+        var seen: Set<UUID> = []
+
+        for hk in hkWorkouts {
+            if existing.contains(hk.uuid) || seen.contains(hk.uuid) {
+                skippedExisting += 1
+                continue
+            }
+            seen.insert(hk.uuid)
+            guard let workout = Self.map(hk) else {
+                skippedInvalid += 1
+                continue
+            }
+            context.insert(workout)
+            imported += 1
+        }
+
+        if imported > 0 { try context.save() }
+        return HealthImportResult(imported: imported, skippedExisting: skippedExisting, skippedInvalid: skippedInvalid)
+    }
+
+    private func requestAuthorization(typesToRead: Set<HKObjectType>) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            store.requestAuthorization(toShare: [], read: typesToRead) { success, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if !success {
+                    continuation.resume(throwing: HealthImportError.denied)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+
+    private func fetchSwimmingWorkouts() async throws -> [HKWorkout] {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[HKWorkout], Error>) in
+            let predicate = HKQuery.predicateForWorkouts(with: .swimming)
+            let sort = [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]
+            let query = HKSampleQuery(
+                sampleType: HKObjectType.workoutType(),
+                predicate: predicate,
+                limit: HKObjectQueryNoLimit,
+                sortDescriptors: sort
+            ) { _, samples, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: (samples as? [HKWorkout]) ?? [])
+                }
+            }
+            store.execute(query)
+        }
+    }
+
+    // MARK: - Mapping
+
+    private static func map(_ hk: HKWorkout) -> SwimWorkout? {
+        let distanceValue = hk.statistics(for: HKQuantityType(.distanceSwimming))?
+            .sumQuantity()?.doubleValue(for: .meter()) ?? 0
+        let totalDistance = Int(distanceValue.rounded())
+        guard totalDistance >= 50 else { return nil }
+
+        let metadata = hk.metadata ?? [:]
+        let isPool = (metadata[HKMetadataKeySwimmingLocationType] as? Int) == HKWorkoutSwimmingLocationType.pool.rawValue
+        let lapDurations: [Double] = (hk.workoutEvents ?? [])
+            .filter { $0.type == .lap }
+            .map { $0.dateInterval.duration }
+
+        let stroke = HealthWorkoutMapper.stroke(
+            fromHealthRaw: metadata[HKMetadataKeySwimmingStrokeStyle] as? Int
+        )
+
+        let splits: [SwimSplit]
+        if isPool || lapDurations.count >= 2 {
+            splits = HealthWorkoutMapper.splits(fromLapDurations: lapDurations, totalDistance: totalDistance)
+        } else {
+            splits = []
+        }
+
+        // 依据单趟平均长度推断泳池长度
+        var poolLength = 50
+        if !lapDurations.isEmpty {
+            let avgLap = Double(totalDistance) / Double(lapDurations.count)
+            poolLength = abs(avgLap - 25) < 8 ? 25 : 50
+        }
+
+        return SwimWorkout(
+            date: hk.startDate,
+            distanceMeters: totalDistance,
+            durationSeconds: hk.duration,
+            poolLengthMeters: poolLength,
+            stroke: stroke,
+            splits: splits,
+            source: .appleHealth,
+            healthKitUUID: hk.uuid
+        )
+    }
+}

@@ -1,0 +1,42 @@
+import Foundation
+
+enum AppTab: Int, Hashable, CaseIterable {
+    case summary = 0
+    case history
+    case data
+    case records
+}
+
+/// 调试启动参数（截图 / 深链验证用）
+enum DebugLaunch {
+    static var initialTab: AppTab {
+        if let value = value(after: "-tab"), let raw = Int(value), let tab = AppTab(rawValue: raw) {
+            return tab
+        }
+        if recordDetailDistance != nil { return .records }
+        if historyDetailWorkoutID != nil { return .history }
+        return .summary
+    }
+
+    static var showsAddWorkout: Bool {
+        ProcessInfo.processInfo.arguments.contains("-showAddWorkout")
+    }
+
+    static var opensSettings: Bool {
+        ProcessInfo.processInfo.arguments.contains("-openSettings")
+    }
+
+    static var recordDetailDistance: Int? {
+        value(after: "-recordDetail").flatMap(Int.init)
+    }
+
+    static var historyDetailWorkoutID: UUID? {
+        value(after: "-historyDetail").flatMap(UUID.init(uuidString:))
+    }
+
+    private static func value(after flag: String) -> String? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }
+        return args[index + 1]
+    }
+}

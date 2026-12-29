@@ -1,0 +1,337 @@
+import SwiftUI
+import SwiftData
+
+/// 新增 / 编辑训练的表单
+struct WorkoutFormView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    private let editing: SwimWorkout?
+
+    @State private var date: Date
+    @State private var distanceText: String
+    @State private var stroke: SwimStroke
+    @State private var poolLength: Int
+    @State private var useSplits: Bool
+    @State private var splitTexts: [String]
+    @State private var minutesText: String
+    @State private var secondsText: String
+    @State private var notes: String
+    @State private var showError = false
+    @State private var errorMessage = ""
+
+    private static let distancePresets = [200, 400, 500, 800, 1000, 1500, 2000, 3000, 3800]
+
+    init(workout: SwimWorkout? = nil) {
+        editing = workout
+        if let workout {
+            _date = State(initialValue: workout.date)
+            _distanceText = State(initialValue: "\(workout.distanceMeters)")
+            _stroke = State(initialValue: workout.stroke)
+            _poolLength = State(initialValue: workout.poolLengthMeters)
+            _useSplits = State(initialValue: !workout.splits.isEmpty)
+            _splitTexts = State(initialValue: workout.splits.map(Self.trimmedText))
+            let total = Int(workout.durationSeconds.rounded())
+            _minutesText = State(initialValue: "\(total / 60)")
+            _secondsText = State(initialValue: "\(total % 60)")
+            _notes = State(initialValue: workout.notes)
+        } else {
+            _date = State(initialValue: Date())
+            _distanceText = State(initialValue: "")
+            _stroke = State(initialValue: .freestyle)
+            _poolLength = State(initialValue: 50)
+            _useSplits = State(initialValue: true)
+            _splitTexts = State(initialValue: [])
+            _minutesText = State(initialValue: "")
+            _secondsText = State(initialValue: "")
+            _notes = State(initialValue: "")
+        }
+    }
+
+    private var distanceValue: Int? {
+        Int(distanceText.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// 距离是 50 的整数倍时，应有的分段数
+    private var validSplitCount: Int? {
+        guard let d = distanceValue, d > 0, d % 50 == 0 else { return nil }
+        return d / 50
+    }
+
+    private var splitsTotal: Double {
+        splitTexts.compactMap(Self.parseSeconds).reduce(0, +)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                basicSection
+                timingSection
+                notesSection
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .navigationTitle(editing == nil ? "添加训练" : "编辑训练")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("保存") { save() }
+                        .font(.headline)
+                }
+            }
+            .alert("无法保存", isPresented: $showError) {
+                Button("好", role: .cancel) {}
+            } message: {
+                Text(errorMessage)
+            }
+            .onChange(of: distanceText) { _, _ in
+                if useSplits { resizeSplits() }
+            }
+            .onChange(of: useSplits) { _, newValue in
+                if newValue { resizeSplits() }
+            }
+        }
+    }
+
+    // MARK: - 表单分区
+
+    private var basicSection: some View {
+        Section("训练") {
+            Group {
+                DatePicker("日期与时间", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                HStack {
+                    Text("距离")
+                    Spacer()
+                    TextField("0", text: $distanceText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                        .monospacedDigit()
+                    Text("米")
+                        .foregroundStyle(.secondary)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Self.distancePresets, id: \.self) { preset in
+                            let selected = distanceValue == preset
+                            Button {
+                                distanceText = "\(preset)"
+                            } label: {
+                                Text("\(preset)")
+                                    .font(.subheadline.weight(.semibold))
+                                    .monospacedDigit()
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        selected ? Theme.accent.opacity(0.28) : Color(uiColor: .tertiarySystemFill),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(selected ? Theme.accent : .primary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                Picker("泳姿", selection: $stroke) {
+                    ForEach(SwimStroke.pickerCases) { style in
+                        Text(style.displayName).tag(style)
+                    }
+                }
+                .pickerStyle(.menu)
+                .tint(Theme.accent)
+                HStack {
+                    Text("泳池长度")
+                    Spacer()
+                    Picker("泳池长度", selection: $poolLength) {
+                        Text("25 米").tag(25)
+                        Text("50 米").tag(50)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 160)
+                }
+            }
+            .listRowBackground(Theme.card)
+        }
+    }
+
+    private var timingSection: some View {
+        Section("计时") {
+            Group {
+                Toggle("按每 50 米分段录入", isOn: $useSplits)
+                    .tint(Theme.accent)
+                if useSplits {
+                    if let count = validSplitCount {
+                        HStack {
+                            Text("共 \(count) 段")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text("合计 \(SwimFormat.duration(splitsTotal))")
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Theme.accent)
+                        }
+                        ForEach(splitTexts.indices, id: \.self) { index in
+                            HStack {
+                                Text("#\(index + 1)")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .frame(width: 34, alignment: .leading)
+                                TextField("秒", text: $splitTexts[index])
+                                    .keyboardType(.decimalPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .monospacedDigit()
+                                    .frame(width: 90)
+                                Text("秒")
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                if let seconds = Self.parseSeconds(splitTexts[index]) {
+                                    Text("\(SwimFormat.pace(seconds * 2)) /100米")
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("先填写 50 米整数倍的距离，再录入每段用时")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    HStack {
+                        Text("用时")
+                        Spacer()
+                        TextField("0", text: $minutesText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                            .frame(width: 46)
+                        Text("分")
+                            .foregroundStyle(.secondary)
+                        TextField("0", text: $secondsText)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .monospacedDigit()
+                            .frame(width: 46)
+                        Text("秒")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .listRowBackground(Theme.card)
+        }
+    }
+
+    private var notesSection: some View {
+        Section("备注") {
+            TextField("训练感受、泳道……", text: $notes, axis: .vertical)
+                .lineLimit(2...5)
+                .listRowBackground(Theme.card)
+        }
+    }
+
+    // MARK: - 逻辑
+
+    private func resizeSplits() {
+        guard let count = validSplitCount else { return }
+        if splitTexts.count < count {
+            splitTexts.append(contentsOf: Array(repeating: "", count: count - splitTexts.count))
+        } else if splitTexts.count > count {
+            splitTexts = Array(splitTexts.prefix(count))
+        }
+    }
+
+    private func save() {
+        guard let distance = distanceValue, distance > 0 else {
+            fail("请填写有效的距离（米）。")
+            return
+        }
+        guard distance % 50 == 0 else {
+            fail("距离需为 50 米的整数倍。")
+            return
+        }
+
+        var splits: [SwimSplit] = []
+        var duration: Double = 0
+
+        if useSplits {
+            guard splitTexts.count == distance / 50 else { return }
+            for (index, text) in splitTexts.enumerated() {
+                guard let seconds = Self.parseSeconds(text) else {
+                    fail("第 \(index + 1) 段用时无效，请填写大于 0 的秒数。")
+                    return
+                }
+                splits.append(SwimSplit(distanceMeters: 50, seconds: seconds))
+                duration += seconds
+            }
+        } else {
+            let minutes = Double(minutesText.trimmingCharacters(in: .whitespaces)) ?? -1
+            let seconds = Self.parseSeconds(secondsText) ?? 0
+            guard minutes >= 0, minutes == minutes.rounded(), seconds < 60 else {
+                fail("请填写有效的用时（秒数需小于 60）。")
+                return
+            }
+            duration = minutes * 60 + seconds
+            guard duration > 0 else {
+                fail("请填写有效的用时。")
+                return
+            }
+        }
+
+        let cleanedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let editing {
+            editing.date = date
+            editing.distanceMeters = distance
+            editing.durationSeconds = duration
+            editing.poolLengthMeters = poolLength
+            editing.stroke = stroke
+            editing.splits = splits
+            editing.notes = cleanedNotes
+        } else {
+            let workout = SwimWorkout(
+                date: date,
+                distanceMeters: distance,
+                durationSeconds: duration,
+                poolLengthMeters: poolLength,
+                stroke: stroke,
+                splits: splits,
+                notes: cleanedNotes
+            )
+            context.insert(workout)
+        }
+
+        do {
+            try context.save()
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            dismiss()
+        } catch {
+            fail("写入数据失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func fail(_ message: String) {
+        errorMessage = message
+        showError = true
+    }
+
+    private static func trimmedText(_ split: SwimSplit) -> String {
+        let value = (split.seconds * 10).rounded() / 10
+        if value == value.rounded() {
+            return "\(Int(value))"
+        }
+        return String(format: "%.1f", value)
+    }
+
+    private static func parseSeconds(_ text: String) -> Double? {
+        let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(cleaned), value > 0 else { return nil }
+        return value
+    }
+}

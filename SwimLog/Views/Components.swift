@@ -1,0 +1,134 @@
+import SwiftUI
+
+// MARK: - 活动圆环
+
+struct ActivityRing: View {
+    var color: Color
+    var progress: Double
+    var lineWidth: CGFloat
+
+    @State private var shown: Double = 0
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(color.opacity(0.22), lineWidth: lineWidth)
+            Circle()
+                .trim(from: 0, to: CGFloat(min(max(shown, 0), 1)))
+                .stroke(
+                    AngularGradient(
+                        colors: [color.opacity(0.72), color],
+                        center: .center
+                    ),
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+        }
+        .padding(lineWidth / 2)
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.9)) { shown = progress }
+        }
+        .onChange(of: progress) { _, newValue in
+            withAnimation(.easeOut(duration: 0.6)) { shown = newValue }
+        }
+    }
+}
+
+struct GoalRingsView: View {
+    var week: GoalProgress
+    var month: GoalProgress
+    var year: GoalProgress
+    var size: CGFloat = 150
+
+    var body: some View {
+        ZStack {
+            ActivityRing(color: Theme.weekColor, progress: week.fraction, lineWidth: size * 0.115)
+                .padding(size * 0.155)
+            ActivityRing(color: Theme.monthColor, progress: month.fraction, lineWidth: size * 0.115)
+                .padding(size * 0.08)
+            ActivityRing(color: Theme.yearColor, progress: year.fraction, lineWidth: size * 0.115)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+struct GoalLegendRow: View {
+    var progress: GoalProgress
+    var color: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(progress.period.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(color)
+                Spacer()
+                if progress.isSet {
+                    Text("\(Int((progress.ratio * 100).rounded()))%")
+                        .font(.subheadline.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                } else {
+                    Text("未设目标")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, 2)
+            if progress.isSet {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(SwimFormat.meters(progress.currentMeters))
+                        .font(.headline.weight(.bold))
+                        .monospacedDigit()
+                    Text("/ \(SwimFormat.meters(progress.goalMeters)) 米")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                ProgressView(value: progress.fraction)
+                    .tint(color)
+            }
+        }
+    }
+}
+
+// MARK: - 训练行
+
+struct WorkoutRow: View {
+    let workout: SwimWorkout
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(Theme.strokeColor(workout.stroke).opacity(0.22))
+                    .frame(width: 42, height: 42)
+                Image(systemName: "figure.pool.swim")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.strokeColor(workout.stroke))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(SwimFormat.meters(workout.distanceMeters)) 米")
+                    .font(.headline.weight(.bold))
+                    .monospacedDigit()
+                Text("\(workout.stroke.displayName) · \(SwimFormat.monthDay(workout.date))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                if let pace = PaceCalculator.avgPacePer100(workout.snapshot) {
+                    Text("\(SwimFormat.pace(pace))/100米")
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                }
+                Text(SwimFormat.duration(workout.durationSeconds))
+                    .font(.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}

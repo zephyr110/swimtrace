@@ -1,0 +1,73 @@
+import Foundation
+
+/// 中文日期与运动数据的统一格式化（不随系统语言漂移）。
+enum SwimFormat {
+    private static var calendar: Calendar { Calendar.autoupdatingCurrent }
+
+    /// "12月29日"
+    static func monthDay(_ date: Date) -> String {
+        let c = calendar.dateComponents([.month, .day], from: date)
+        return "\(c.month ?? 1)月\(c.day ?? 1)日"
+    }
+
+    /// "12/29"
+    static func shortMonthDay(_ date: Date) -> String {
+        let c = calendar.dateComponents([.month, .day], from: date)
+        return "\(c.month ?? 1)/\(c.day ?? 1)"
+    }
+
+    /// "2026年12月"
+    static func yearMonth(_ date: Date) -> String {
+        let c = calendar.dateComponents([.year, .month], from: date)
+        return "\(c.year ?? 0)年\(c.month ?? 1)月"
+    }
+
+    /// "2026年12月29日"
+    static func fullDate(_ date: Date) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return "\(c.year ?? 0)年\(c.month ?? 1)月\(c.day ?? 1)日"
+    }
+
+    /// "周二"
+    static func weekday(_ date: Date) -> String {
+        let names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        let w = calendar.component(.weekday, from: date)
+        return names[max(0, min(6, w - 1))]
+    }
+
+    /// 配速 "1:52"（秒 → 分:秒，四舍五入到秒）
+    static func pace(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    /// 用时 "28:05"
+    static func duration(_ seconds: Double) -> String {
+        pace(seconds)
+    }
+
+    /// 成绩（百分之一秒）：<1 分钟 "32.50"；<1 小时 "1:32.50"；否则 "1:05:32.50"
+    static func raceTime(_ seconds: Double) -> String {
+        let cs = Int((seconds * 100).rounded())
+        let h = cs / 360000
+        let m = (cs % 360000) / 6000
+        let s = (cs % 6000) / 100
+        let frac = cs % 100
+        if h > 0 {
+            return String(format: "%d:%02d:%02d.%02d", h, m, s, frac)
+        } else if m > 0 {
+            return String(format: "%d:%02d.%02d", m, s, frac)
+        } else {
+            return String(format: "%d.%02d", s, frac)
+        }
+    }
+
+    /// 里程 "12,400"
+    static func meters(_ value: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = ","
+        formatter.usesGroupingSeparator = true
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
+    }
+}
