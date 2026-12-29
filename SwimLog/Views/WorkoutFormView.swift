@@ -11,7 +11,9 @@ struct WorkoutFormView: View {
     @State private var date: Date
     @State private var distanceText: String
     @State private var stroke: SwimStroke
-    @State private var poolLength: Int
+    /// 25 / 50 / 0（自定义）
+    @State private var poolChoice: Int
+    @State private var customPoolText: String
     @State private var useSplits: Bool
     @State private var splitTexts: [String]
     @State private var minutesText: String
@@ -28,7 +30,13 @@ struct WorkoutFormView: View {
             _date = State(initialValue: workout.date)
             _distanceText = State(initialValue: "\(workout.distanceMeters)")
             _stroke = State(initialValue: workout.stroke)
-            _poolLength = State(initialValue: workout.poolLengthMeters)
+            if workout.poolLengthMeters == 25 || workout.poolLengthMeters == 50 {
+                _poolChoice = State(initialValue: workout.poolLengthMeters)
+                _customPoolText = State(initialValue: "")
+            } else {
+                _poolChoice = State(initialValue: 0)
+                _customPoolText = State(initialValue: "\(workout.poolLengthMeters)")
+            }
             _useSplits = State(initialValue: !workout.splits.isEmpty)
             _splitTexts = State(initialValue: workout.splits.map(Self.trimmedText))
             let total = Int(workout.durationSeconds.rounded())
@@ -39,7 +47,8 @@ struct WorkoutFormView: View {
             _date = State(initialValue: Date())
             _distanceText = State(initialValue: "")
             _stroke = State(initialValue: .freestyle)
-            _poolLength = State(initialValue: 50)
+            _poolChoice = State(initialValue: 50)
+            _customPoolText = State(initialValue: "")
             _useSplits = State(initialValue: true)
             _splitTexts = State(initialValue: [])
             _minutesText = State(initialValue: "")
@@ -147,12 +156,26 @@ struct WorkoutFormView: View {
                 HStack {
                     Text("泳池长度")
                     Spacer()
-                    Picker("泳池长度", selection: $poolLength) {
+                    Picker("泳池长度", selection: $poolChoice) {
                         Text("25 米").tag(25)
                         Text("50 米").tag(50)
+                        Text("自定义").tag(0)
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 160)
+                    .frame(width: 220)
+                }
+                if poolChoice == 0 {
+                    HStack {
+                        Text("自定义长度")
+                        Spacer()
+                        TextField("0", text: $customPoolText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 90)
+                            .monospacedDigit()
+                        Text("米")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .listRowBackground(Theme.card)
@@ -286,11 +309,22 @@ struct WorkoutFormView: View {
 
         let cleanedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        let resolvedPoolLength: Int
+        if poolChoice == 0 {
+            guard let value = Int(customPoolText.trimmingCharacters(in: .whitespaces)), value > 0 else {
+                fail("请填写有效的泳池长度（米）。")
+                return
+            }
+            resolvedPoolLength = value
+        } else {
+            resolvedPoolLength = poolChoice
+        }
+
         if let editing {
             editing.date = date
             editing.distanceMeters = distance
             editing.durationSeconds = duration
-            editing.poolLengthMeters = poolLength
+            editing.poolLengthMeters = resolvedPoolLength
             editing.stroke = stroke
             editing.splits = splits
             editing.notes = cleanedNotes
@@ -299,7 +333,7 @@ struct WorkoutFormView: View {
                 date: date,
                 distanceMeters: distance,
                 durationSeconds: duration,
-                poolLengthMeters: poolLength,
+                poolLengthMeters: resolvedPoolLength,
                 stroke: stroke,
                 splits: splits,
                 notes: cleanedNotes
