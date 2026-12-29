@@ -37,6 +37,11 @@ enum DebugLaunch {
         value(after: "-legal").flatMap(LegalDocument.init(rawValue:))
     }
 
+    /// 摘要页横渡卡初始选中的周期（默认今年）
+    static var straitPeriod: GoalPeriod? {
+        value(after: "-crossingPeriod").flatMap(GoalPeriod.init(rawValue:))
+    }
+
     static var historyShowsYear: Bool {
         ProcessInfo.processInfo.arguments.contains("-historyYear")
     }

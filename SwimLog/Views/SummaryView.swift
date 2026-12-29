@@ -1,13 +1,6 @@
 import SwiftUI
 import SwiftData
 
-private struct PeriodCrossing: Identifiable {
-    let period: GoalPeriod
-    let meters: Int
-    let crossing: StraitCrossing
-    var id: String { period.id }
-}
-
 struct SummaryView: View {
     var onAddWorkout: () -> Void
     @State private var showSettings: Bool = DebugLaunch.opensSettings
@@ -135,16 +128,12 @@ struct SummaryView: View {
         .cardStyle()
     }
 
-    /// 周 / 月 / 年里程换算成的横渡海峡卡（未达最小海峡宽度不显示，卡片自带文案不加标题）
+    /// 横渡海峡卡：周 / 月 / 年换算在同一张卡上切换（无可用周期不显示）
     @ViewBuilder
     private var crossingSection: some View {
         let cards = periodCrossings
         if !cards.isEmpty {
-            VStack(spacing: 12) {
-                ForEach(cards) { item in
-                    StraitCardView(period: item.period, meters: item.meters, crossing: item.crossing)
-                }
-            }
+            StraitCardView(crossings: cards)
         }
     }
 
