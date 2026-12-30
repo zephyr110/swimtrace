@@ -4,6 +4,8 @@ import SwiftUI
 enum Theme {
     static let background = Color(uiColor: .systemGroupedBackground)
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    /// 卡片描边与格间细线
+    static let hairline = Color.white.opacity(0.07)
 
     // 活动圆环三色（对齐健身 App）
     static let movePink = Color(red: 0.980, green: 0.067, blue: 0.310)
@@ -39,9 +41,31 @@ extension Font {
 }
 
 extension View {
+    /// 统一卡片表面：深灰底 + 顶部微光 + 0.5pt 描边，在纯黑底上拉出层次
+    func cardSurface(cornerRadius: CGFloat = 22) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Theme.card)
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.045), .clear],
+                                startPoint: .top,
+                                endPoint: .center
+                            )
+                        )
+                }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(Theme.hairline, lineWidth: 0.5)
+        }
+    }
+
     func cardStyle(cornerRadius: CGFloat = 22) -> some View {
         self
             .padding(16)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .cardSurface(cornerRadius: cornerRadius)
     }
 }

@@ -56,6 +56,10 @@ struct StraitCardView: View {
         }
         .frame(height: 172)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Theme.hairline, lineWidth: 0.5)
+        }
     }
 
     /// 本周 / 本月 / 今年三段切换；未达最小海峡宽度的周期置灰不可选

@@ -102,12 +102,8 @@ struct GoalLegendColumn: View {
                 }
             }
             if progress.isSet {
-                Text(SwimFormat.meters(progress.currentMeters))
-                    .font(.title3.weight(.heavy))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text("/ \(SwimFormat.meters(progress.goalMeters)) 米 · \(Int((progress.ratio * 100).rounded()))%")
+                MetricValue(value: SwimFormat.meters(progress.currentMeters), unit: "米")
+                Text("目标 \(SwimFormat.meters(progress.goalMeters)) · \(Int((progress.ratio * 100).rounded()))%")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -183,7 +179,7 @@ struct WorkoutRow: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .cardSurface(cornerRadius: 16)
     }
 }
 
@@ -213,22 +209,99 @@ struct MetricValue: View {
     }
 }
 
-// MARK: - 指标小卡
+// MARK: - 指标网格
 
-/// 详情 / 概览用的小指标卡
-struct StatTile: View {
+/// 指标网格里的一项
+struct StatMetric: Identifiable {
     var title: String
     var value: String
     var unit: String? = nil
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            MetricValue(value: value, unit: unit)
+    var id: String { title }
+}
+
+/// 指标网格：同一张卡内按列排布，格与格之间用细线分隔
+struct StatGrid: View {
+    var columns: Int = 2
+    var metrics: [StatMetric]
+
+    /// 每行都补齐到 columns 格，末尾不足时留空位，保证列宽一致
+    private var rows: [[StatMetric?]] {
+        stride(from: 0, to: metrics.count, by: columns).map { start in
+            (0..<columns).map { offset in
+                start + offset < metrics.count ? metrics[start + offset] : nil
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle(cornerRadius: 18)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
+                if rowIndex > 0 {
+                    Rectangle().fill(Theme.hairline).frame(height: 0.5)
+                }
+                HStack(spacing: 0) {
+                    ForEach(Array(row.enumerated()), id: \.offset) { index, metric in
+                        if index > 0 {
+                            Rectangle().fill(Theme.hairline).frame(width: 0.5)
+                        }
+                        Group {
+                            if let metric {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(metric.title)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    MetricValue(value: metric.value, unit: metric.unit)
+                                }
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                    }
+                }
+            }
+        }
+        .cardSurface()
+    }
+}
+
+// MARK: - 胶囊分段开关
+
+/// 胶囊分段开关：滑块是半透明白色小胶囊，静音不抢图表颜色
+struct PillSwitch<Option: Hashable>: View {
+    let options: [Option]
+    let label: (Option) -> String
+    @Binding var selection: Option
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(options, id: \.self) { option in
+                Button {
+                    selection = option
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } label: {
+                    Text(label(option))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(option == selection ? .primary : .secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background {
+                            if option == selection {
+                                Capsule().fill(Color.white.opacity(0.14))
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(label(option))
+                .accessibilityAddTraits(option == selection ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color.white.opacity(0.06), in: Capsule())
+        .animation(.snappy(duration: 0.2), value: selection)
     }
 }

@@ -140,19 +140,19 @@ struct PaceView: View {
             Text("累计")
                 .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                StatTile(title: "总里程", value: SwimFormat.meters(totalStats.distanceMeters), unit: "米")
-                StatTile(
+            StatGrid(metrics: [
+                StatMetric(title: "总里程", value: SwimFormat.meters(totalStats.distanceMeters), unit: "米"),
+                StatMetric(
                     title: "总时长",
                     value: totalStats.durationSeconds > 0 ? SwimFormat.durationLong(totalStats.durationSeconds) : "—"
-                )
-                StatTile(title: "训练次数", value: "\(totalStats.count)", unit: "次")
-                StatTile(
+                ),
+                StatMetric(title: "训练次数", value: "\(totalStats.count)", unit: "次"),
+                StatMetric(
                     title: "平均配速",
                     value: totalStats.avgPacePer100.map { SwimFormat.pace($0) } ?? "—",
                     unit: totalStats.avgPacePer100 == nil ? nil : "/100米"
                 )
-            }
+            ])
         }
     }
 
@@ -183,12 +183,7 @@ struct PaceView: View {
                     .contentShape(Rectangle())
                 }
             }
-            Picker("配速口径", selection: $mode) {
-                ForEach(PaceMode.allCases) { m in
-                    Text(m.rawValue).tag(m)
-                }
-            }
-            .pickerStyle(.segmented)
+            PillSwitch(options: PaceMode.allCases, label: \.rawValue, selection: $mode)
 
             if pacePoints.isEmpty {
                 VStack(spacing: 10) {

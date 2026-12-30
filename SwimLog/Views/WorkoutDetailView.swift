@@ -145,30 +145,28 @@ struct WorkoutDetailView: View {
 
     private var statsGrid: some View {
         let pace = PaceCalculator.avgPacePer100(snapshot)
-        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            StatTile(title: "用时", value: SwimFormat.duration(workout.durationSeconds))
-            StatTile(
+        return StatGrid(metrics: [
+            StatMetric(title: "用时", value: SwimFormat.duration(workout.durationSeconds)),
+            StatMetric(
                 title: "平均配速",
                 value: pace.map { SwimFormat.pace($0) } ?? "—",
                 unit: pace == nil ? nil : "/100米"
-            )
-            StatTile(title: "泳姿", value: workout.stroke.displayName)
-            if workout.isOpenWater {
-                StatTile(title: "类型", value: "公开水域")
-            } else {
-                StatTile(title: "泳池长度", value: "\(workout.poolLengthMeters)", unit: "米")
-            }
-        }
+            ),
+            StatMetric(title: "泳姿", value: workout.stroke.displayName),
+            workout.isOpenWater
+                ? StatMetric(title: "类型", value: "公开水域")
+                : StatMetric(title: "泳池长度", value: "\(workout.poolLengthMeters)", unit: "米")
+        ])
     }
 
     /// 进阶指标（有数据的才显示，全都没有则整张卡隐藏）
-    private var advancedMetrics: [(title: String, value: String, unit: String?)] {
-        var items: [(title: String, value: String, unit: String?)] = []
+    private var advancedMetrics: [StatMetric] {
+        var items: [StatMetric] = []
         if let strokes = workout.strokeCount {
-            items.append(("划水次数", SwimFormat.meters(strokes), "次"))
+            items.append(StatMetric(title: "划水次数", value: SwimFormat.meters(strokes), unit: "次"))
         }
         if let rate = SwimMetrics.strokeRate(strokes: workout.strokeCount, durationSeconds: workout.durationSeconds) {
-            items.append(("划水频率", "\(rate)", "次/分"))
+            items.append(StatMetric(title: "划水频率", value: "\(rate)", unit: "次/分"))
         }
         if let swolf = SwimMetrics.swolf(
             strokes: workout.strokeCount,
@@ -176,20 +174,20 @@ struct WorkoutDetailView: View {
             distanceMeters: workout.distanceMeters,
             poolLengthMeters: workout.poolLengthMeters
         ) {
-            items.append(("SWOLF", "\(swolf)", nil))
+            items.append(StatMetric(title: "SWOLF", value: "\(swolf)"))
         }
         if let heartRate = workout.averageHeartRate {
-            items.append(("平均心率", "\(heartRate)", "次/分"))
+            items.append(StatMetric(title: "平均心率", value: "\(heartRate)", unit: "次/分"))
         }
         if let kcal = workout.activeEnergyKcal {
-            items.append(("动态千卡", "\(kcal)", "千卡"))
+            items.append(StatMetric(title: "动态千卡", value: "\(kcal)", unit: "千卡"))
         }
         // 温度不拆单位：°C 跟数字连写，拆开会隔出间隙
         if let water = workout.waterTemperatureCelsius {
-            items.append(("水温", SwimFormat.temperature(water), nil))
+            items.append(StatMetric(title: "水温", value: SwimFormat.temperature(water)))
         }
         if let air = workout.airTemperatureCelsius {
-            items.append(("气温", SwimFormat.temperature(air), nil))
+            items.append(StatMetric(title: "气温", value: SwimFormat.temperature(air)))
         }
         return items
     }
@@ -198,22 +196,7 @@ struct WorkoutDetailView: View {
     private var advancedCard: some View {
         let items = advancedMetrics
         if !items.isEmpty {
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 3),
-                alignment: .leading,
-                spacing: 12
-            ) {
-                ForEach(items, id: \.title) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        MetricValue(value: item.value, unit: item.unit)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .cardStyle()
+            StatGrid(columns: 3, metrics: items)
         }
     }
 

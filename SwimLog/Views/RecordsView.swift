@@ -13,16 +13,21 @@ struct RecordsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    VStack(spacing: 8) {
-                        ForEach(PersonalBestCalculator.distances, id: \.self) { distance in
-                            NavigationLink(value: distance) {
-                                PBRow(distance: distance, best: bests[distance])
-                            }
-                            .buttonStyle(.plain)
+                VStack(spacing: 0) {
+                    ForEach(Array(PersonalBestCalculator.distances.enumerated()), id: \.element) { index, distance in
+                        if index > 0 {
+                            Rectangle()
+                                .fill(Theme.hairline)
+                                .frame(height: 0.5)
+                                .padding(.horizontal, 16)
                         }
+                        NavigationLink(value: distance) {
+                            PBRow(distance: distance, best: bests[distance])
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
+                .cardSurface()
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
                 .padding(.bottom, 24)
@@ -42,22 +47,19 @@ private struct PBRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("\(distance)")
-                    .font(.system(size: 22, weight: .heavy))
-                    .monospacedDigit()
-                Text("米")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            MetricValue(
+                value: "\(distance)",
+                unit: "米",
+                font: .system(size: 20, weight: .heavy),
+                unitFont: .caption.weight(.semibold)
+            )
             .frame(width: 84, alignment: .leading)
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 if let best {
                     Text(SwimFormat.raceTime(best.timeSeconds))
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.system(size: 20, weight: .heavy))
                         .monospacedDigit()
-                        .foregroundStyle(Theme.accent)
                     Text("\(SwimFormat.monthDay(best.date)) · \(SwimFormat.pace(best.pacePer100))/100米")
                         .font(.caption2)
                         .monospacedDigit()
@@ -72,7 +74,8 @@ private struct PBRow: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
     }
 }
