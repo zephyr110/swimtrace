@@ -154,18 +154,19 @@ struct SummaryView: View {
                 .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                StatTile(title: "里程", value: "\(SwimFormat.meters(weekSummary.distanceMeters)) 米")
-                StatTile(title: "训练次数", value: "\(weekSummary.count) 次")
+                StatTile(title: "里程", value: SwimFormat.meters(weekSummary.distanceMeters), unit: "米")
+                StatTile(title: "训练次数", value: "\(weekSummary.count)", unit: "次")
                 StatTile(
                     title: "训练时长",
                     value: weekSummary.durationSeconds > 0 ? SwimFormat.durationLong(weekSummary.durationSeconds) : "—"
                 )
                 StatTile(
                     title: "平均配速",
-                    value: weekSummary.avgPacePer100.map { "\(SwimFormat.pace($0))/100米" } ?? "—"
+                    value: weekSummary.avgPacePer100.map { SwimFormat.pace($0) } ?? "—",
+                    unit: weekSummary.avgPacePer100 == nil ? nil : "/100米"
                 )
-                StatTile(title: "训练天数", value: "\(weekActiveDays) 天")
-                StatTile(title: "连续训练", value: "\(streakWeeks) 周")
+                StatTile(title: "训练天数", value: "\(weekActiveDays)", unit: "天")
+                StatTile(title: "连续训练", value: "\(streakWeeks)", unit: "周")
             }
         }
     }

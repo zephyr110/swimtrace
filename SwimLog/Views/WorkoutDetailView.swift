@@ -118,13 +118,12 @@ struct WorkoutDetailView: View {
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(Theme.strokeColor(workout.stroke))
             }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(SwimFormat.meters(workout.distanceMeters))
-                    .font(.metric(34))
-                Text("米")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
+            MetricValue(
+                value: SwimFormat.meters(workout.distanceMeters),
+                unit: "米",
+                font: .metric(34),
+                unitFont: .title3.weight(.semibold)
+            )
             Text("\(SwimFormat.fullDate(workout.date)) \(SwimFormat.weekday(workout.date))")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -145,29 +144,31 @@ struct WorkoutDetailView: View {
     }
 
     private var statsGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        let pace = PaceCalculator.avgPacePer100(snapshot)
+        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             StatTile(title: "用时", value: SwimFormat.duration(workout.durationSeconds))
             StatTile(
                 title: "平均配速",
-                value: PaceCalculator.avgPacePer100(snapshot).map { "\(SwimFormat.pace($0))/100米" } ?? "—"
+                value: pace.map { SwimFormat.pace($0) } ?? "—",
+                unit: pace == nil ? nil : "/100米"
             )
             StatTile(title: "泳姿", value: workout.stroke.displayName)
             if workout.isOpenWater {
                 StatTile(title: "类型", value: "公开水域")
             } else {
-                StatTile(title: "泳池长度", value: "\(workout.poolLengthMeters) 米")
+                StatTile(title: "泳池长度", value: "\(workout.poolLengthMeters)", unit: "米")
             }
         }
     }
 
     /// 进阶指标（有数据的才显示，全都没有则整张卡隐藏）
-    private var advancedMetrics: [(title: String, value: String)] {
-        var items: [(title: String, value: String)] = []
+    private var advancedMetrics: [(title: String, value: String, unit: String?)] {
+        var items: [(title: String, value: String, unit: String?)] = []
         if let strokes = workout.strokeCount {
-            items.append(("划水次数", "\(SwimFormat.meters(strokes)) 次"))
+            items.append(("划水次数", SwimFormat.meters(strokes), "次"))
         }
         if let rate = SwimMetrics.strokeRate(strokes: workout.strokeCount, durationSeconds: workout.durationSeconds) {
-            items.append(("划水频率", "\(rate) 次/分"))
+            items.append(("划水频率", "\(rate)", "次/分"))
         }
         if let swolf = SwimMetrics.swolf(
             strokes: workout.strokeCount,
@@ -175,19 +176,20 @@ struct WorkoutDetailView: View {
             distanceMeters: workout.distanceMeters,
             poolLengthMeters: workout.poolLengthMeters
         ) {
-            items.append(("SWOLF", "\(swolf)"))
+            items.append(("SWOLF", "\(swolf)", nil))
         }
         if let heartRate = workout.averageHeartRate {
-            items.append(("平均心率", "\(heartRate) 次/分"))
+            items.append(("平均心率", "\(heartRate)", "次/分"))
         }
         if let kcal = workout.activeEnergyKcal {
-            items.append(("动态千卡", "\(kcal) 千卡"))
+            items.append(("动态千卡", "\(kcal)", "千卡"))
         }
+        // 温度不拆单位：°C 跟数字连写，拆开会隔出间隙
         if let water = workout.waterTemperatureCelsius {
-            items.append(("水温", SwimFormat.temperature(water)))
+            items.append(("水温", SwimFormat.temperature(water), nil))
         }
         if let air = workout.airTemperatureCelsius {
-            items.append(("气温", SwimFormat.temperature(air)))
+            items.append(("气温", SwimFormat.temperature(air), nil))
         }
         return items
     }
@@ -206,11 +208,7 @@ struct WorkoutDetailView: View {
                         Text(item.title)
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        Text(item.value)
-                            .font(.title3.weight(.bold))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                        MetricValue(value: item.value, unit: item.unit)
                     }
                 }
             }
@@ -228,7 +226,7 @@ struct WorkoutDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("每 50 米分段")
-                    .font(.headline.weight(.bold))
+                    .font(.title3.weight(.bold))
                 Spacer()
                 if let average = averageSplitSeconds, workout.splits.count > 1 {
                     Text("平均 \(SwimFormat.pace(average))")
@@ -289,7 +287,7 @@ struct WorkoutDetailView: View {
     private var notesCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("备注")
-                .font(.headline.weight(.bold))
+                .font(.title3.weight(.bold))
             Text(workout.notes)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)

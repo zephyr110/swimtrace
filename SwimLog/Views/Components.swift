@@ -187,23 +187,46 @@ struct WorkoutRow: View {
     }
 }
 
+// MARK: - 指标数值
+
+/// 数值 + 单位：大号等宽数字配小号灰色单位（对齐健身 App 的指标写法）
+struct MetricValue: View {
+    var value: String
+    var unit: String? = nil
+    var font: Font = .title3.weight(.heavy)
+    var unitFont: Font = .subheadline.weight(.semibold)
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(value)
+                .font(font)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if let unit {
+                Text(unit)
+                    .font(unitFont)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+    }
+}
+
 // MARK: - 指标小卡
 
 /// 详情 / 概览用的小指标卡
 struct StatTile: View {
     var title: String
     var value: String
+    var unit: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Text(value)
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            MetricValue(value: value, unit: unit)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle(cornerRadius: 18)

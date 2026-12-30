@@ -141,15 +141,16 @@ struct PaceView: View {
                 .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                StatTile(title: "总里程", value: "\(SwimFormat.meters(totalStats.distanceMeters)) 米")
+                StatTile(title: "总里程", value: SwimFormat.meters(totalStats.distanceMeters), unit: "米")
                 StatTile(
                     title: "总时长",
                     value: totalStats.durationSeconds > 0 ? SwimFormat.durationLong(totalStats.durationSeconds) : "—"
                 )
-                StatTile(title: "训练次数", value: "\(totalStats.count) 次")
+                StatTile(title: "训练次数", value: "\(totalStats.count)", unit: "次")
                 StatTile(
                     title: "平均配速",
-                    value: totalStats.avgPacePer100.map { "\(SwimFormat.pace($0))/100米" } ?? "—"
+                    value: totalStats.avgPacePer100.map { SwimFormat.pace($0) } ?? "—",
+                    unit: totalStats.avgPacePer100 == nil ? nil : "/100米"
                 )
             }
         }
@@ -216,7 +217,7 @@ struct PaceView: View {
             } else {
                 paceChart
                     .frame(height: 230)
-                Text("共 \(pacePoints.count) 次训练")
+                Text("\(range.rawValue) · \(pacePoints.count) 次训练")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -224,6 +225,7 @@ struct PaceView: View {
         .cardStyle()
     }
 
+    /// 图表按三环语义着色：配速属强度指标用锻炼绿，周里程用周环粉
     private var paceChart: some View {
         let values = pacePoints.map(\.seconds)
         let lo = values.min() ?? 0
@@ -239,14 +241,14 @@ struct PaceView: View {
                     y: .value("配速", point.seconds)
                 )
                 .interpolationMethod(.catmullRom)
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.exerciseGreen)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                 if pacePoints.count <= 70 {
                     PointMark(
                         x: .value("日期", point.date),
                         y: .value("配速", point.seconds)
                     )
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.exerciseGreen)
                     .symbolSize(16)
                 }
             }
@@ -321,7 +323,7 @@ struct PaceView: View {
                         x: .value("周", point.start),
                         y: .value("米", point.meters)
                     )
-                    .foregroundStyle(Theme.accent.gradient)
+                    .foregroundStyle(Theme.weekColor.gradient)
                     .cornerRadius(4)
                 }
                 .frame(height: 170)
