@@ -82,59 +82,56 @@ struct GoalRingsView: View {
     }
 }
 
-struct GoalLegendRow: View {
+/// 目标卡下的一列：当前里程 / 目标与百分比 / 还差（或已达成）
+struct GoalLegendColumn: View {
     var progress: GoalProgress
     var color: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Circle().fill(color).frame(width: 8, height: 8)
                 Text(progress.period.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(color)
-                Spacer()
-                if progress.isSet {
-                    Text("\(Int((progress.ratio * 100).rounded()))%")
-                        .font(.subheadline.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                } else {
-                    Text("未设目标")
-                        .font(.subheadline)
+                if progress.isSet && progress.remainingMeters > 0 {
+                    Text("剩 \(GoalCalculator.daysRemaining(in: progress.interval)) 天")
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .monospacedDigit()
                 }
             }
-            .padding(.top, 2)
             if progress.isSet {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(SwimFormat.meters(progress.currentMeters))
-                        .font(.headline.weight(.bold))
-                        .monospacedDigit()
-                    Text("/ \(SwimFormat.meters(progress.goalMeters)) 米")
-                        .font(.subheadline)
+                Text(SwimFormat.meters(progress.currentMeters))
+                    .font(.title3.weight(.heavy))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text("/ \(SwimFormat.meters(progress.goalMeters)) 米 · \(Int((progress.ratio * 100).rounded()))%")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if progress.remainingMeters > 0 {
+                    Text("还差 \(SwimFormat.meters(progress.remainingMeters)) 米")
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                } else {
+                    Text("已达成")
+                        .font(.caption2)
+                        .foregroundStyle(color)
                 }
-                ProgressView(value: progress.fraction)
-                    .tint(color)
-                HStack {
-                    if progress.remainingMeters > 0 {
-                        Text("还差 \(SwimFormat.meters(progress.remainingMeters)) 米")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("已达成")
-                            .foregroundStyle(color)
-                    }
-                    Spacer()
-                    if progress.remainingMeters > 0 {
-                        Text("剩 \(GoalCalculator.daysRemaining(in: progress.interval)) 天")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .font(.caption2)
-                .monospacedDigit()
+            } else {
+                Text("未设目标")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

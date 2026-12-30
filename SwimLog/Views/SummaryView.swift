@@ -104,13 +104,11 @@ struct SummaryView: View {
 
     private var goalCard: some View {
         VStack(spacing: 14) {
-            HStack(alignment: .center, spacing: 16) {
-                GoalRingsView(week: weekProgress, month: monthProgress, year: yearProgress, size: 132)
-                VStack(alignment: .leading, spacing: 12) {
-                    GoalLegendRow(progress: weekProgress, color: Theme.weekColor)
-                    GoalLegendRow(progress: monthProgress, color: Theme.monthColor)
-                    GoalLegendRow(progress: yearProgress, color: Theme.yearColor)
-                }
+            GoalRingsView(week: weekProgress, month: monthProgress, year: yearProgress, size: 168)
+            HStack(alignment: .top, spacing: 8) {
+                GoalLegendColumn(progress: weekProgress, color: Theme.weekColor)
+                GoalLegendColumn(progress: monthProgress, color: Theme.monthColor)
+                GoalLegendColumn(progress: yearProgress, color: Theme.yearColor)
             }
             if !hasAnyGoal {
                 Button {
@@ -125,6 +123,7 @@ struct SummaryView: View {
                 .foregroundStyle(Theme.accent)
             }
         }
+        .frame(maxWidth: .infinity)
         .cardStyle()
     }
 
