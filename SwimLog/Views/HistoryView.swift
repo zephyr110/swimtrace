@@ -267,25 +267,32 @@ struct HistoryView: View {
     private func miniDayCell(_ day: CalendarDay) -> some View {
         if let date = day.date {
             let isToday = calendar.isDateInToday(date)
-            ZStack {
-                if day.distanceMeters > 0 {
-                    Circle()
-                        .fill(Theme.accent.opacity(0.35 + 0.65 * sqrt(Double(day.distanceMeters) / Double(yearMaxDayDistance))))
-                        .frame(width: 8, height: 8)
+            let isFuture = date > calendar.startOfDay(for: Date())
+            Circle()
+                .fill(dotColor(for: day, isFuture: isFuture))
+                .frame(width: 8, height: 8)
+                .frame(maxWidth: .infinity)
+                .overlay {
+                    if isToday {
+                        Circle()
+                            .stroke(Theme.accent, lineWidth: 1)
+                            .frame(width: 11, height: 11)
+                    }
                 }
-                if isToday {
-                    Circle()
-                        .stroke(Theme.accent, lineWidth: 1)
-                        .frame(width: 11, height: 11)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 8)
         } else {
             Color.clear
                 .frame(height: 8)
                 .frame(maxWidth: .infinity)
         }
+    }
+
+    /// 有训练按当年最大单日里程做深浅；空日淡灰，未来日期更淡
+    private func dotColor(for day: CalendarDay, isFuture: Bool) -> Color {
+        guard day.distanceMeters > 0 else {
+            return Color(uiColor: isFuture ? .quaternarySystemFill : .tertiarySystemFill)
+        }
+        let ratio = sqrt(Double(day.distanceMeters) / Double(yearMaxDayDistance))
+        return Theme.accent.opacity(0.35 + 0.65 * ratio)
     }
 
     // MARK: - 月视图日格
