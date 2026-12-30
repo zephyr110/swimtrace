@@ -49,6 +49,19 @@ struct PaceView: View {
         var id: Date { start }
     }
 
+    struct HeartRatePoint: Identifiable {
+        var id: UUID
+        var date: Date
+        var bpm: Int
+    }
+
+    private struct CumulativePoint: Identifiable {
+        var date: Date
+        var meters: Int
+
+        var id: Date { date }
+    }
+
     private struct StrokeShare: Identifiable {
         var stroke: SwimStroke
         var meters: Int
@@ -60,10 +73,13 @@ struct PaceView: View {
     var onAddWorkout: () -> Void
 
     @Query(sort: \SwimWorkout.date, order: .forward) private var workouts: [SwimWorkout]
+    @Query private var goalsList: [SwimGoals]
 
     @State private var mode: PaceMode = .per100
     @State private var range: RangeOption = .last90
     @State private var selectedDate: Date?
+    @State private var heartRateRange: RangeOption = .last90
+    @State private var selectedHeartRateDate: Date?
 
     private var snapshots: [WorkoutSnapshot] { workouts.map(\.snapshot) }
 
@@ -120,8 +136,10 @@ struct PaceView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     overviewSection
-                    paceCard
+                    cumulativeCard
                     volumeCard
+                    paceCard
+                    heartRateCard
                     strokeCard
                 }
                 .padding(.horizontal, 16)
@@ -164,24 +182,7 @@ struct PaceView: View {
                 Text("平均配速")
                     .font(.title3.weight(.bold))
                 Spacer()
-                Menu {
-                    Picker("时间范围", selection: $range) {
-                        ForEach(RangeOption.allCases) { option in
-                            Text(option.rawValue).tag(option)
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(range.rawValue)
-                            .font(.footnote.weight(.semibold))
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2)
-                    }
-                    .foregroundStyle(Theme.accent)
-                    .padding(.vertical, 10)
-                    .padding(.leading, 12)
-                    .contentShape(Rectangle())
-                }
+                rangeMenu($range)
             }
             PillSwitch(options: PaceMode.allCases, label: \.rawValue, selection: $mode)
 
@@ -306,6 +307,169 @@ struct PaceView: View {
         return nearestPoint(to: selectedDate)?.id
     }
 
+    /// 趋势卡右上角的时间范围菜单
+    private func rangeMenu(_ selection: Binding<RangeOption>) -> some View {
+        Menu {
+            Picker("时间范围", selection: selection) {
+                ForEach(RangeOption.allCases) { option in
+                    Text(option.rawValue).tag(option)
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(selection.wrappedValue.rawValue)
+                    .font(.footnote.weight(.semibold))
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2)
+            }
+            .foregroundStyle(Theme.accent)
+            .padding(.vertical, 10)
+            .padding(.leading, 12)
+            .contentShape(Rectangle())
+        }
+    }
+
+    // MARK: - 心率趋势
+
+    private var heartRatePoints: [HeartRatePoint] {
+        let cutoff: Date? = heartRateRange.days.map { Date().addingTimeInterval(-Double($0) * 86400) }
+        return workouts.compactMap { workout in
+            guard let bpm = workout.averageHeartRate else { return nil }
+            if let cutoff, workout.date < cutoff { return nil }
+            return HeartRatePoint(id: workout.id, date: workout.date, bpm: bpm)
+        }
+        .sorted { $0.date < $1.date }
+    }
+
+    private var hasAnyHeartRate: Bool {
+        workouts.contains { $0.averageHeartRate != nil }
+    }
+
+    private var heartRateEmptyText: String {
+        if workouts.isEmpty { return "暂无心率数据" }
+        return hasAnyHeartRate ? "所选时间范围内暂无训练" : "训练未记录心率"
+    }
+
+    private var heartRateCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("平均心率")
+                    .font(.title3.weight(.bold))
+                Spacer()
+                rangeMenu($heartRateRange)
+            }
+            if heartRatePoints.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "heart")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.secondary)
+                    Text(heartRateEmptyText)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if !workouts.isEmpty && !hasAnyHeartRate {
+                        Text("编辑训练或在添加时填写平均心率")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 160)
+            } else {
+                heartRateChart
+                    .frame(height: 200)
+                Text("\(heartRateRange.rawValue) · \(heartRatePoints.count) 次训练")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .cardStyle()
+    }
+
+    /// 心率沿用健身 App 的心形红
+    private var heartRateChart: some View {
+        let values = heartRatePoints.map { Double($0.bpm) }
+        let lo = values.min() ?? 0
+        let hi = values.max() ?? 0
+        let span = hi - lo
+        let pad = span > 0 ? max(2, span * 0.15) : 5
+        let domain: [Double] = [max(0, lo - pad), hi + pad]
+
+        return Chart {
+            ForEach(heartRatePoints) { point in
+                LineMark(
+                    x: .value("日期", point.date),
+                    y: .value("心率", Double(point.bpm))
+                )
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(Theme.movePink)
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                if heartRatePoints.count <= 70 {
+                    PointMark(
+                        x: .value("日期", point.date),
+                        y: .value("心率", Double(point.bpm))
+                    )
+                    .foregroundStyle(Theme.movePink)
+                    .symbolSize(16)
+                }
+            }
+            if let sel = selectedHeartRateDate, let nearest = nearestHeartRatePoint(to: sel) {
+                RuleMark(x: .value("日期", nearest.date))
+                    .foregroundStyle(Color.primary.opacity(0.20))
+                    .annotation(position: .top, spacing: 4) {
+                        VStack(spacing: 2) {
+                            Text(SwimFormat.monthDay(nearest.date))
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text("\(nearest.bpm) 次/分")
+                                .font(.caption.weight(.bold))
+                                .monospacedDigit()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            Color(uiColor: .tertiarySystemBackground),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
+                    }
+            }
+        }
+        .chartYScale(domain: domain)
+        .chartXSelection(value: $selectedHeartRateDate)
+        .sensoryFeedback(.selection, trigger: selectedHeartRatePointID) { _, newValue in newValue != nil }
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+                AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
+                AxisValueLabel {
+                    if let v = value.as(Double.self) {
+                        Text("\(Int(v))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { value in
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(SwimFormat.shortMonthDay(date))
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func nearestHeartRatePoint(to date: Date) -> HeartRatePoint? {
+        heartRatePoints.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
+    }
+
+    private var selectedHeartRatePointID: UUID? {
+        guard let selectedHeartRateDate else { return nil }
+        return nearestHeartRatePoint(to: selectedHeartRateDate)?.id
+    }
+
     // MARK: - 每周里程
 
     private var volumeCard: some View {
@@ -356,6 +520,128 @@ struct PaceView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 140)
+            }
+        }
+        .cardStyle()
+    }
+
+    // MARK: - 今年累计
+
+    private var yearGoalMeters: Int { goalsList.first?.yearlyMeters ?? 0 }
+
+    private var yearSnapshots: [WorkoutSnapshot] {
+        let calendar = GoalCalculator.makeCalendar()
+        let year = calendar.component(.year, from: Date())
+        return snapshots.filter { calendar.component(.year, from: $0.date) == year }
+    }
+
+    /// 今年累计里程阶梯点（同一天合并，起点锚在元旦）
+    private var yearCumulativePoints: [CumulativePoint] {
+        let calendar = GoalCalculator.makeCalendar()
+        let year = calendar.component(.year, from: Date())
+        guard let yearStart = calendar.date(from: DateComponents(year: year, month: 1, day: 1)) else { return [] }
+        let thisYear = yearSnapshots.sorted { $0.date < $1.date }
+        guard !thisYear.isEmpty else { return [] }
+
+        var points: [CumulativePoint] = []
+        var running = 0
+        for workout in thisYear {
+            running += workout.distanceMeters
+            let day = calendar.startOfDay(for: workout.date)
+            if let last = points.last, calendar.isDate(last.date, inSameDayAs: day) {
+                points[points.count - 1] = CumulativePoint(date: day, meters: running)
+            } else {
+                points.append(CumulativePoint(date: day, meters: running))
+            }
+        }
+        if let first = points.first, first.date > yearStart {
+            points.insert(CumulativePoint(date: yearStart, meters: 0), at: 0)
+        }
+        return points
+    }
+
+    private var cumulativeCard: some View {
+        let points = yearCumulativePoints
+        let total = points.last?.meters ?? 0
+        let goal = yearGoalMeters
+        let top = Int(Double(max(total, goal)) * 1.12)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("今年累计")
+                .font(.title3.weight(.bold))
+            if points.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "chart.line.uptrend.xyaxis")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.secondary)
+                    Text("今年暂无训练")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 140)
+            } else {
+                Chart {
+                    ForEach(points) { point in
+                        AreaMark(
+                            x: .value("日期", point.date),
+                            y: .value("米", Double(point.meters))
+                        )
+                        .interpolationMethod(.stepEnd)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Theme.yearColor.opacity(0.28), Theme.yearColor.opacity(0.02)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        LineMark(
+                            x: .value("日期", point.date),
+                            y: .value("米", Double(point.meters))
+                        )
+                        .interpolationMethod(.stepEnd)
+                        .foregroundStyle(Theme.yearColor)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    }
+                    if goal > 0 {
+                        RuleMark(y: .value("年度目标", Double(goal)))
+                            .foregroundStyle(Color.primary.opacity(0.35))
+                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                            .annotation(position: .top, alignment: .trailing, spacing: 4) {
+                                Text("目标 \(SwimFormat.meters(goal)) 米")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                    }
+                }
+                .chartYScale(domain: 0...Double(top))
+                .frame(height: 180)
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
+                        AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
+                        AxisValueLabel {
+                            if let v = value.as(Double.self) {
+                                Text(SwimFormat.meters(Int(v)))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .chartXAxis {
+                    AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { value in
+                        AxisValueLabel {
+                            if let date = value.as(Date.self) {
+                                Text(SwimFormat.shortMonthDay(date))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                Text("今年 · \(yearSnapshots.count) 次训练 · \(SwimFormat.meters(total)) 米")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .cardStyle()
