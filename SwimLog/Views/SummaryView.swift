@@ -41,10 +41,6 @@ struct SummaryView: View {
         WorkoutStats.consecutiveWeekStreak(of: snapshots)
     }
 
-    private var hasAnyGoal: Bool {
-        weekProgress.isSet || monthProgress.isSet || yearProgress.isSet
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -103,28 +99,9 @@ struct SummaryView: View {
     }
 
     private var goalCard: some View {
-        VStack(spacing: 14) {
-            GoalRingsView(week: weekProgress, month: monthProgress, year: yearProgress, size: 168)
-            HStack(alignment: .top, spacing: 8) {
-                GoalLegendColumn(progress: weekProgress, color: Theme.weekColor)
-                GoalLegendColumn(progress: monthProgress, color: Theme.monthColor)
-                GoalLegendColumn(progress: yearProgress, color: Theme.yearColor)
-            }
-            if !hasAnyGoal {
-                Button {
-                    showSettings = true
-                } label: {
-                    Text("设定里程目标")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Theme.accent.opacity(0.16), in: Capsule())
-                }
-                .foregroundStyle(Theme.accent)
-            }
+        GoalCardView(week: weekProgress, month: monthProgress, year: yearProgress) {
+            showSettings = true
         }
-        .frame(maxWidth: .infinity)
-        .cardStyle()
     }
 
     /// 横渡海峡卡：周 / 月 / 年换算在同一张卡上切换（无可用周期不显示）
