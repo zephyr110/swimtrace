@@ -50,7 +50,7 @@ struct WorkoutRouteMapSheet: View {
                 shareButton
             }
             .padding(.horizontal, 16)
-            .padding(.top, 4)
+            .padding(.top, 20)  // 让开 sheet 顶部的拖拽指示条
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -183,7 +183,7 @@ struct StraitMapSheet: View {
                 shareButton
             }
             .padding(.horizontal, 16)
-            .padding(.top, 4)
+            .padding(.top, 20)  // 让开 sheet 顶部的拖拽指示条
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)

@@ -143,6 +143,7 @@ struct ExpandMapButton: View {
 struct RouteMapView: View {
     let workout: SwimWorkout
     @State private var showExpanded = false
+    @State private var didAutoExpand = false
 
     private var region: MKCoordinateRegion {
         MapProjection.region(around: workout.route, multiplier: 1.6, minimumSpan: 0.0015)
@@ -167,6 +168,12 @@ struct RouteMapView: View {
         .onTapGesture { showExpanded = true }
         .sheet(isPresented: $showExpanded) {
             WorkoutRouteMapSheet(workout: workout)
+        }
+        .onAppear {
+            guard DebugLaunch.opensExpandedMap, !didAutoExpand else { return }
+            didAutoExpand = true
+            // 等导航推入动画结束再弹，否则 sheet 会和转场抢时序
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { showExpanded = true }
         }
     }
 }

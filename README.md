@@ -82,6 +82,7 @@ xcodebuild -project SwimTrace.xcodeproj -scheme SwimTrace \
 | `-sharePoster` | 配合 `-historyDetail`：进入详情后自动弹出分享预览 |
 | `-openWaterRecord` | 摘要页启动后直接打开公开水域记录页 |
 | `-openWaterStart` | 配合 `-openWaterRecord`：进入记录页后自动开始 GPS 记录（模拟器可配合 `xcrun simctl location booted set <lat>,<lon>` 喂点） |
+| `-openMap` | 自动弹出地图大窗：摘要页开横渡海峡地图、训练详情开公开水域轨迹地图 |
 | `-crossingPeriod <week\|month\|year>` | 摘要页横渡卡初始选中的周期（默认今年） |
 
 ## HealthKit 与 iCloud 说明

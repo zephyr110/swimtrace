@@ -16,6 +16,7 @@ struct StraitCardView: View {
     let crossings: [PeriodCrossing]
     @State private var selection: GoalPeriod = DebugLaunch.straitPeriod ?? .year
     @State private var expanded: PeriodCrossing?
+    @State private var didAutoExpand = false
 
     /// 选中周期已不在 crossings 里（如跨周后周里程归零）时退回最后一个可用周期
     private var item: PeriodCrossing? {
@@ -31,6 +32,11 @@ struct StraitCardView: View {
                 }
                 .sheet(item: $expanded) { item in
                     StraitMapSheet(item: item)
+                }
+                .onAppear {
+                    guard DebugLaunch.opensExpandedMap, !didAutoExpand else { return }
+                    didAutoExpand = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { expanded = item }
                 }
         }
     }

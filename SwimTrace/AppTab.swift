@@ -62,6 +62,11 @@ enum DebugLaunch {
         ProcessInfo.processInfo.arguments.contains("-openWaterStart")
     }
 
+    /// 自动弹出地图大窗（公开水域轨迹 / 横渡海峡卡，按当前页面决定）
+    static var opensExpandedMap: Bool {
+        ProcessInfo.processInfo.arguments.contains("-openMap")
+    }
+
     static var recordDetailDistance: Int? {
         value(after: "-recordDetail").flatMap(Int.init)
     }
