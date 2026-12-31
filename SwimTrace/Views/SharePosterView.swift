@@ -20,7 +20,6 @@ enum SharePosterRenderer {
         let poster = WorkoutSharePoster(workout: workout, freshBests: freshBests)
             .frame(width: size.width, height: size.height)
             .environment(\.colorScheme, .dark)
-            .fontDesign(.monospaced)  // ImageRenderer 离屏渲染不继承界面的等宽字体
         let renderer = ImageRenderer(content: poster)
         renderer.scale = scale
         renderer.proposedSize = ProposedViewSize(size)

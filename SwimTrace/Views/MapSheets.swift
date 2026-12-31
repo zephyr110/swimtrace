@@ -382,7 +382,6 @@ enum RouteMapShareRenderer {
             footnote: footnote
         )
         .environment(\.colorScheme, .dark)
-        .fontDesign(.monospaced)  // ImageRenderer 离屏渲染不继承界面的等宽字体
         let renderer = ImageRenderer(content: poster)
         renderer.scale = 3
         renderer.proposedSize = ProposedViewSize(size)
