@@ -41,6 +41,26 @@ enum WorkoutStats {
         return Set(days).count
     }
 
+    struct WeekdayTotal: Equatable {
+        var count: Int = 0
+        var distanceMeters: Int = 0
+    }
+
+    /// 按周一到周日（下标 0...6）汇总训练次数与里程
+    static func weekdayTotals(
+        of workouts: [WorkoutSnapshot],
+        calendar: Calendar = GoalCalculator.makeCalendar()
+    ) -> [WeekdayTotal] {
+        var totals = Array(repeating: WeekdayTotal(), count: 7)
+        for w in workouts {
+            // Calendar 的 weekday 周日为 1，换算成周一起始的 0...6
+            let index = (calendar.component(.weekday, from: w.date) + 5) % 7
+            totals[index].count += 1
+            totals[index].distanceMeters += w.distanceMeters
+        }
+        return totals
+    }
+
     /// 连续训练周数（周一开始）。本周还没练则从上周起算，遇到空周即停。
     static func consecutiveWeekStreak(
         of workouts: [WorkoutSnapshot],

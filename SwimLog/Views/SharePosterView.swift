@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import Charts
 import UIKit
 
 // MARK: - 渲染器
@@ -202,96 +201,10 @@ struct WorkoutSharePoster: View {
                         .padding(.leading, 6)
                 }
             }
-            splitsChart
+            SplitsBarChart(splits: workout.splits)
                 .frame(height: 180)
         }
         .posterCard()
-    }
-
-    private struct SplitPoint: Identifiable {
-        var index: Int
-        var seconds: Double
-
-        var id: Int { index }
-    }
-
-    private var splitsChart: some View {
-        let points = workout.splits.enumerated().map { SplitPoint(index: $0.offset + 1, seconds: $0.element.seconds) }
-        let values = points.map(\.seconds)
-        let lo = values.min() ?? 0
-        let hi = values.max() ?? 0
-        let span = hi - lo
-        let pad = span > 0 ? max(0.5, span * 0.2) : 2
-        let baseline = max(0, lo - pad)  // 面积填充到最快一侧的底边，默认基线 0 会被倒置的轴裁掉
-        let domain: [Double] = [hi + pad, baseline]  // 越快越靠上
-        let step = max(1, Int((Double(points.count) / 4).rounded(.up)))
-        let xValues = points.count > 2 ? Array(stride(from: 1, through: points.count, by: step)) : []
-
-        return Chart {
-            ForEach(points) { point in
-                AreaMark(
-                    x: .value("分段", point.index),
-                    yStart: .value("基准", baseline),
-                    yEnd: .value("用时", point.seconds)
-                )
-                .interpolationMethod(.catmullRom)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [Theme.accent.opacity(0.30), Theme.accent.opacity(0.03)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                LineMark(
-                    x: .value("分段", point.index),
-                    y: .value("用时", point.seconds)
-                )
-                .interpolationMethod(.catmullRom)
-                .foregroundStyle(Theme.accent)
-                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                if points.count <= 24 {
-                    PointMark(
-                        x: .value("分段", point.index),
-                        y: .value("用时", point.seconds)
-                    )
-                    .foregroundStyle(Theme.accent)
-                    .symbolSize(16)
-                }
-            }
-            if let fastest = fastestIndex {
-                PointMark(
-                    x: .value("分段", fastest + 1),
-                    y: .value("用时", workout.splits[fastest].seconds)
-                )
-                .foregroundStyle(Theme.accent)
-                .symbolSize(64)
-            }
-        }
-        .chartYScale(domain: domain)
-        .chartXScale(domain: 0.5...Double(points.count) + 0.5)
-        .chartYAxis {
-            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
-                AxisGridLine().foregroundStyle(Color.white.opacity(0.06))
-                AxisValueLabel {
-                    if let v = value.as(Double.self) {
-                        Text(SwimFormat.pace(v))
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
-        .chartXAxis {
-            AxisMarks(values: xValues) { value in
-                AxisValueLabel {
-                    if let i = value.as(Int.self) {
-                        Text("#\(i)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-        }
     }
 
     private var footer: some View {

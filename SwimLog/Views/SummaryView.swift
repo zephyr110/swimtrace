@@ -33,6 +33,34 @@ struct SummaryView: View {
         WorkoutStats.summary(of: snapshots, in: weekInterval)
     }
 
+    private var lastWeekInterval: DateInterval {
+        let calendar = GoalCalculator.makeCalendar()
+        let start = calendar.date(byAdding: .weekOfYear, value: -1, to: weekInterval.start) ?? weekInterval.start
+        return DateInterval(start: start, end: weekInterval.start)
+    }
+
+    private var lastWeekSummary: WorkoutStats.Summary {
+        WorkoutStats.summary(of: snapshots, in: lastWeekInterval)
+    }
+
+    /// "较上周 里程 +1,902 米 · 次数 +2 · 时长 +50:41"；两周都没练返回 nil
+    private var weekComparisonText: String? {
+        let now = weekSummary
+        let before = lastWeekSummary
+        guard now.count > 0 || before.count > 0 else { return nil }
+        let distanceDelta = now.distanceMeters - before.distanceMeters
+        let countDelta = now.count - before.count
+        let durationDelta = now.durationSeconds - before.durationSeconds
+        let distance = distanceDelta == 0
+            ? "持平"
+            : (distanceDelta > 0 ? "+" : "-") + "\(SwimFormat.meters(abs(distanceDelta))) 米"
+        let count = countDelta == 0 ? "持平" : (countDelta > 0 ? "+" : "") + "\(countDelta) 次"
+        let duration = abs(durationDelta) < 0.5
+            ? "持平"
+            : (durationDelta > 0 ? "+" : "-") + SwimFormat.durationLong(abs(durationDelta))
+        return "较上周 里程 \(distance) · 次数 \(count) · 时长 \(duration)"
+    }
+
     private var weekActiveDays: Int {
         WorkoutStats.activeDays(of: snapshots, in: weekInterval)
     }
@@ -152,6 +180,13 @@ struct SummaryView: View {
                 StatMetric(title: "训练天数", value: "\(weekActiveDays)", unit: "天"),
                 StatMetric(title: "连续训练", value: "\(streakWeeks)", unit: "周", color: Theme.exerciseGreen)
             ])
+            if let comparison = weekComparisonText {
+                Text(comparison)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .padding(.horizontal, 4)
+            }
         }
     }
 

@@ -17,12 +17,17 @@ struct RecordDetailView: View {
         PersonalBestCalculator.progression(for: distance, in: snapshots)
     }
 
+    /// 该距离的全部有效成绩（含未刷新纪录的尝试），散点图用
+    private var attempts: [PBAttempt] {
+        PersonalBestCalculator.attempts(for: distance, in: snapshots)
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 if let best {
                     heroCard(best)
-                    if progression.count > 1 {
+                    if attempts.count > 1 {
                         progressionCard
                     }
                     timelineCard
@@ -56,13 +61,42 @@ struct RecordDetailView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+            if let worldRecord = WorldRecords.menLongCourseFreestyle[distance], best.timeSeconds > worldRecord {
+                Text("距世界纪录 \(SwimFormat.raceTime(best.timeSeconds - worldRecord))")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .monospacedDigit()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Theme.accent.opacity(0.14), in: Capsule())
+                    .padding(.top, 6)
+            }
         }
         .frame(maxWidth: .infinity)
         .cardStyle()
     }
 
+    /// 个人最速阶梯线的点：每次刷新一个台阶，最后一段延续到最后一次尝试
+    private struct StepPoint: Identifiable {
+        var date: Date
+        var timeSeconds: Double
+        var id: String
+    }
+
+    private func stepPoints(progression: [PBImprovement], attempts: [PBAttempt]) -> [StepPoint] {
+        var points = progression.map {
+            StepPoint(date: $0.date, timeSeconds: $0.timeSeconds, id: "pb-\($0.workoutID.uuidString)")
+        }
+        if let last = points.last, let lastAttempt = attempts.last, lastAttempt.date > last.date {
+            points.append(StepPoint(date: lastAttempt.date, timeSeconds: last.timeSeconds, id: "hold"))
+        }
+        return points
+    }
+
     private var progressionCard: some View {
-        let values = progression.map(\.timeSeconds)
+        let attempts = attempts
+        let steps = stepPoints(progression: progression, attempts: attempts)
+        let values = attempts.map(\.timeSeconds)
         let lo = values.min() ?? 0
         let hi = values.max() ?? 0
         let span = hi - lo
@@ -74,23 +108,53 @@ struct RecordDetailView: View {
         let domain: [Double] = [top, bottom]
 
         return VStack(alignment: .leading, spacing: 12) {
-            Text("纪录走势")
-                .font(.title3.weight(.bold))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("纪录走势")
+                    .font(.title3.weight(.bold))
+                Spacer(minLength: 4)
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(Theme.accent.opacity(0.45))
+                        .frame(width: 7, height: 7)
+                    Text("每次成绩")
+                }
+                HStack(spacing: 4) {
+                    Capsule()
+                        .fill(Theme.accent)
+                        .frame(width: 12, height: 2.5)
+                    Text("个人最速")
+                }
+                .padding(.leading, 6)
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
             Chart {
-                ForEach(progression) { point in
+                // 散点 = 每次成绩（没刷新纪录的也在），阶梯线 = 历史最好水平
+                ForEach(attempts) { attempt in
+                    PointMark(
+                        x: .value("日期", attempt.date),
+                        y: .value("成绩", attempt.timeSeconds)
+                    )
+                    .foregroundStyle(Theme.accent.opacity(0.45))
+                    .symbolSize(22)
+                }
+                ForEach(steps) { point in
                     LineMark(
                         x: .value("日期", point.date),
-                        y: .value("成绩", point.timeSeconds)
+                        y: .value("个人最速", point.timeSeconds)
                     )
-                    .interpolationMethod(.catmullRom)
+                    .interpolationMethod(.stepEnd)
                     .foregroundStyle(Theme.accent)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                }
+                ForEach(progression) { point in
                     PointMark(
                         x: .value("日期", point.date),
                         y: .value("成绩", point.timeSeconds)
                     )
                     .foregroundStyle(Theme.accent)
-                    .symbolSize(24)
+                    .symbolSize(40)
                 }
                 if let worldRecord {
                     RuleMark(y: .value("世界纪录", worldRecord))

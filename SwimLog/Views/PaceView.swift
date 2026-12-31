@@ -70,6 +70,17 @@ struct PaceView: View {
         var id: String { stroke.rawValue }
     }
 
+    private struct WeekdayPoint: Identifiable {
+        var index: Int
+        var label: String
+        var count: Int
+        var meters: Int
+
+        var id: Int { index }
+    }
+
+    private static let weekdayLabels = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"]
+
     var onAddWorkout: () -> Void
 
     @Query(sort: \SwimWorkout.date, order: .forward) private var workouts: [SwimWorkout]
@@ -138,6 +149,7 @@ struct PaceView: View {
                     overviewSection
                     cumulativeCard
                     volumeCard
+                    habitCard
                     paceCard
                     heartRateCard
                     strokeCard
@@ -178,7 +190,45 @@ struct PaceView: View {
                     color: Theme.metricPace
                 )
             ])
+            if totalStats.distanceMeters > 0 {
+                milestoneCard
+            }
         }
+    }
+
+    /// 下一个万米里程碑的进度：从上一个整万米走到下一个
+    private var milestoneCard: some View {
+        let total = totalStats.distanceMeters
+        let step = 10_000
+        let next = (total / step + 1) * step
+        let remaining = next - total
+        let fraction = Double(total % step) / Double(step)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("下一里程碑 \(SwimFormat.meters(next)) 米")
+                    .font(.subheadline.weight(.semibold))
+                Spacer(minLength: 8)
+                Text("还差 \(SwimFormat.meters(remaining)) 米")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color(uiColor: .tertiarySystemFill))
+                    Capsule()
+                        .fill(Theme.accent)
+                        .frame(width: max(6, proxy.size.width * fraction))
+                }
+            }
+            .frame(height: 5)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .cardSurface(cornerRadius: 18)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("下一里程碑 \(SwimFormat.meters(next)) 米，还差 \(SwimFormat.meters(remaining)) 米")
     }
 
     // MARK: - 配速曲线
@@ -220,12 +270,27 @@ struct PaceView: View {
             } else {
                 paceChart
                     .frame(height: 230)
-                Text("\(range.rawValue) · \(pacePoints.count) 次训练")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text("\(range.rawValue) · \(pacePoints.count) 次训练")
+                    Spacer(minLength: 8)
+                    if pacePoints.count > 1 {
+                        HStack(spacing: 5) {
+                            DashedSwatch()
+                            Text("平均 \(SwimFormat.pace(averagePaceValue))")
+                                .monospacedDigit()
+                        }
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .cardStyle()
+    }
+
+    private var averagePaceValue: Double {
+        let values = pacePoints.map(\.seconds)
+        return values.reduce(0, +) / Double(max(1, values.count))
     }
 
     /// 图表按三环语义着色：配速属强度指标用锻炼绿，周里程用周环粉
@@ -236,6 +301,7 @@ struct PaceView: View {
         let span = hi - lo
         let pad = span > 0 ? max(0.5, span * 0.15) : 2
         let domain: [Double] = [hi + pad, max(0, lo - pad)]
+        let average = averagePaceValue
 
         return Chart {
             ForEach(pacePoints) { point in
@@ -254,6 +320,12 @@ struct PaceView: View {
                     .foregroundStyle(Theme.exerciseGreen)
                     .symbolSize(16)
                 }
+            }
+            if values.count > 1 {
+                // 标注放在卡底图例行（图内会被折线压住）
+                RuleMark(y: .value("平均", average))
+                    .foregroundStyle(Color.primary.opacity(0.28))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
             if let sel = selectedDate, let nearest = nearestPoint(to: sel) {
                 RuleMark(x: .value("日期", nearest.date))
@@ -384,12 +456,27 @@ struct PaceView: View {
             } else {
                 heartRateChart
                     .frame(height: 200)
-                Text("\(heartRateRange.rawValue) · \(heartRatePoints.count) 次训练")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text("\(heartRateRange.rawValue) · \(heartRatePoints.count) 次训练")
+                    Spacer(minLength: 8)
+                    if heartRatePoints.count > 1 {
+                        HStack(spacing: 5) {
+                            DashedSwatch()
+                            Text("平均 \(Int(averageHeartRateValue.rounded())) 次/分")
+                                .monospacedDigit()
+                        }
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
         .cardStyle()
+    }
+
+    private var averageHeartRateValue: Double {
+        let values = heartRatePoints.map { Double($0.bpm) }
+        return values.reduce(0, +) / Double(max(1, values.count))
     }
 
     /// 心率沿用健身 App 的心形红
@@ -400,6 +487,7 @@ struct PaceView: View {
         let span = hi - lo
         let pad = span > 0 ? max(2, span * 0.15) : 5
         let domain: [Double] = [max(0, lo - pad), hi + pad]
+        let average = averageHeartRateValue
 
         return Chart {
             ForEach(heartRatePoints) { point in
@@ -418,6 +506,12 @@ struct PaceView: View {
                     .foregroundStyle(Theme.movePink)
                     .symbolSize(16)
                 }
+            }
+            if values.count > 1 {
+                // 标注放在卡底图例行（图内会被折线压住）
+                RuleMark(y: .value("平均", average))
+                    .foregroundStyle(Color.primary.opacity(0.28))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
             }
             if let sel = selectedHeartRateDate, let nearest = nearestHeartRatePoint(to: sel) {
                 RuleMark(x: .value("日期", nearest.date))
@@ -530,6 +624,93 @@ struct PaceView: View {
             }
         }
         .cardStyle()
+    }
+
+    // MARK: - 训练习惯
+
+    private var weekdayPoints: [WeekdayPoint] {
+        let totals = WorkoutStats.weekdayTotals(of: snapshots)
+        return totals.enumerated().map { index, total in
+            WeekdayPoint(index: index, label: Self.weekdayLabels[index], count: total.count, meters: total.distanceMeters)
+        }
+    }
+
+    /// "最常在周六 · 8 次"；没有任何训练返回 nil
+    private var weekdayInsight: String? {
+        guard let top = weekdayPoints.max(by: { $0.count < $1.count }), top.count > 0 else { return nil }
+        return "最常在\(top.label) · \(top.count) 次"
+    }
+
+    private var habitCard: some View {
+        let points = weekdayPoints
+        let maxCount = points.map(\.count).max() ?? 0
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("训练习惯")
+                    .font(.title3.weight(.bold))
+                Spacer()
+                if let insight = weekdayInsight {
+                    Text(insight)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+            if maxCount == 0 {
+                VStack(spacing: 10) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 30))
+                        .foregroundStyle(.secondary)
+                    Text("暂无训练数据")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: 120)
+            } else {
+                Chart(points) { point in
+                    BarMark(
+                        x: .value("星期", point.label),
+                        y: .value("次数", point.count)
+                    )
+                    .foregroundStyle(point.count == maxCount ? Theme.metricPool : Theme.metricPool.opacity(0.4))
+                    .cornerRadius(4)
+                }
+                .chartXScale(domain: Self.weekdayLabels)
+                .frame(height: 150)
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
+                        AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
+                        AxisValueLabel {
+                            if let v = value.as(Int.self) {
+                                Text("\(v)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .chartXAxis {
+                    AxisMarks(values: Self.weekdayLabels) { value in
+                        AxisValueLabel {
+                            if let label = value.as(String.self) {
+                                Text(label)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(habitAccessibilityText)
+            }
+        }
+        .cardStyle()
+    }
+
+    private var habitAccessibilityText: String {
+        let parts = weekdayPoints.filter { $0.count > 0 }.map { "\($0.label) \($0.count) 次" }
+        return parts.isEmpty ? "训练习惯，暂无数据" : "训练习惯，" + parts.joined(separator: "，")
     }
 
     // MARK: - 今年累计
@@ -658,7 +839,7 @@ struct PaceView: View {
 
     private var strokeCard: some View {
         let shares = strokeShares
-        let total = max(1, shares.reduce(0) { $0 + $1.meters })
+        let total = shares.reduce(0) { $0 + $1.meters }
         return VStack(alignment: .leading, spacing: 12) {
             Text("泳姿分布")
                 .font(.title3.weight(.bold))
@@ -669,8 +850,13 @@ struct PaceView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 60)
             } else {
-                ForEach(shares) { share in
-                    strokeRow(share, total: total)
+                HStack(alignment: .center, spacing: 16) {
+                    strokeDonut(shares: shares, total: total)
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(shares) { share in
+                            strokeLegendRow(share, total: total)
+                        }
+                    }
                 }
             }
         }
@@ -678,33 +864,73 @@ struct PaceView: View {
         .cardStyle()
     }
 
-    private func strokeRow(_ share: StrokeShare, total: Int) -> some View {
+    /// 构成占比用环形图：总里程放环心，各泳姿在图例里给出次数、米数与百分比
+    private func strokeDonut(shares: [StrokeShare], total: Int) -> some View {
+        Chart(shares) { share in
+            SectorMark(
+                angle: .value("里程", share.meters),
+                innerRadius: .ratio(0.64),
+                angularInset: shares.count > 1 ? 1.5 : 0
+            )
+            .cornerRadius(shares.count > 1 ? 3 : 0)
+            .foregroundStyle(Theme.strokeColor(share.stroke))
+        }
+        .frame(width: 132, height: 132)
+        .overlay {
+            VStack(spacing: 0) {
+                Text("总里程")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                Text(SwimFormat.meters(total))
+                    .font(.system(size: 19, weight: .heavy))
+                    .monospacedDigit()
+                Text("米")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func strokeLegendRow(_ share: StrokeShare, total: Int) -> some View {
         let color = Theme.strokeColor(share.stroke)
-        let fraction = Double(share.meters) / Double(total)
-        let percent = Int((fraction * 100).rounded())
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(color)
-                    .frame(width: 8, height: 8)
-                Text(share.stroke.displayName)
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text("\(share.count) 次 · \(SwimFormat.meters(share.meters)) 米 · \(percent)%")
-                    .font(.caption)
+        let percent = Int((Double(share.meters) / Double(max(1, total)) * 100).rounded())
+        return HStack(alignment: .top, spacing: 7) {
+            Circle()
+                .fill(color)
+                .frame(width: 8, height: 8)
+                .padding(.top, 5)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(share.stroke.displayName)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text("\(percent)%")
+                        .font(.subheadline.weight(.bold))
+                        .monospacedDigit()
+                }
+                Text("\(share.count) 次 · \(SwimFormat.meters(share.meters)) 米")
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color(uiColor: .tertiarySystemFill))
-                    Capsule()
-                        .fill(color)
-                        .frame(width: max(8, proxy.size.width * fraction))
-                }
-            }
-            .frame(height: 6)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(share.stroke.displayName)，\(share.count) 次，\(SwimFormat.meters(share.meters)) 米，占 \(percent)%")
+    }
+}
+
+/// 图例用的短虚线，线型和图里的平均虚线一致
+private struct DashedSwatch: View {
+    var body: some View {
+        Path { path in
+            path.move(to: CGPoint(x: 0, y: 0.5))
+            path.addLine(to: CGPoint(x: 14, y: 0.5))
+        }
+        .stroke(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        .frame(width: 14, height: 1)
     }
 }

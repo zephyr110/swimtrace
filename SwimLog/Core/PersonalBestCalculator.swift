@@ -22,6 +22,15 @@ struct PBImprovement: Identifiable, Hashable {
     var id: UUID { workoutID }
 }
 
+/// 某距离的一次成绩（不论是否刷新纪录），散点图用
+struct PBAttempt: Identifiable, Hashable {
+    var date: Date
+    var timeSeconds: Double
+    var workoutID: UUID
+
+    var id: UUID { workoutID }
+}
+
 /// 个人最速：从每次训练的 50 米分段里滚动窗口取「连续覆盖 D 米的最快窗口」。
 enum PersonalBestCalculator {
     /// 对齐奥运会 / 铁三常见项目里程
@@ -77,6 +86,17 @@ enum PersonalBestCalculator {
             }
         }
         return distances.compactMap { bests[$0] }
+    }
+
+    /// 某距离的全部有效成绩（按时间升序），含未刷新纪录的尝试
+    static func attempts(for distance: Int, in workouts: [WorkoutSnapshot]) -> [PBAttempt] {
+        workouts
+            .compactMap { w in
+                bestEffort(for: distance, in: w).map {
+                    PBAttempt(date: w.date, timeSeconds: $0, workoutID: w.id)
+                }
+            }
+            .sorted { $0.date < $1.date }
     }
 
     /// 某距离的纪录刷新时间线（按时间升序，只保留刷新到更快成绩的节点）

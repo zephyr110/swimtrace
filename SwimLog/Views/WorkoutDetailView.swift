@@ -33,6 +33,19 @@ struct WorkoutDetailView: View {
             .filter { $0.workoutID == workout.id }
     }
 
+    /// 本距离落后个人最速多少秒；这次就是最速、或该距离无最速时为 nil
+    private var gapToBest: (distance: Int, gap: Double)? {
+        let distance = workout.distanceMeters
+        guard PersonalBestCalculator.distances.contains(distance),
+              let best = PersonalBestCalculator.personalBests(from: workouts.map(\.snapshot))
+                  .first(where: { $0.distanceMeters == distance }),
+              best.workoutID != workout.id,
+              let own = PersonalBestCalculator.bestEffort(for: distance, in: snapshot)
+        else { return nil }
+        let gap = own - best.timeSeconds
+        return gap > 0.005 ? (distance, gap) : nil
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -127,6 +140,12 @@ struct WorkoutDetailView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.accent)
                     .multilineTextAlignment(.trailing)
+                    .padding(.top, 4)
+            } else if let gap = gapToBest {
+                Text("距 \(gap.distance) 米个人最速 +\(String(format: "%.2f", gap.gap)) 秒")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
                     .padding(.top, 4)
             }
         }
@@ -240,11 +259,22 @@ struct WorkoutDetailView: View {
         }
     }
 
-    /// 分段表：列头小灰字，索引灰、累计距离蓝、配速青，行间细线内缩 16
+    /// 分段表：图在上、表在下；列头小灰字，索引灰、累计距离蓝、配速青，行间细线内缩 16
     private var splitsCard: some View {
         let splits = workout.splits
         let showDelta = splits.count > 1
         return VStack(spacing: 0) {
+            if showDelta {
+                SplitsBarChart(splits: splits)
+                    .frame(height: 150)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 14)
+                    .padding(.bottom, 8)
+                Rectangle()
+                    .fill(Theme.hairline)
+                    .frame(height: 0.5)
+                    .padding(.horizontal, 16)
+            }
             HStack(spacing: 0) {
                 Color.clear.frame(width: 30, height: 1)
                 Text("距离").frame(width: 104, alignment: .leading)
