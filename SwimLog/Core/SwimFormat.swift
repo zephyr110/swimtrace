@@ -78,13 +78,13 @@ enum SwimFormat {
         }
     }
 
-    /// 温度：整度 "26°C"，否则保留一位小数 "26.5°C"
-    static func temperature(_ celsius: Double) -> String {
+    /// 温度数值：整度 "26"，否则保留一位小数 "26.5"（°C 作单位排小号字）
+    static func temperatureValue(_ celsius: Double) -> String {
         let rounded = (celsius * 10).rounded() / 10
         if rounded == rounded.rounded() {
-            return "\(Int(rounded))°C"
+            return "\(Int(rounded))"
         }
-        return String(format: "%.1f°C", rounded)
+        return String(format: "%.1f", rounded)
     }
 
     /// 里程 "12,400"
