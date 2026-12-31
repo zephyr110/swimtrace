@@ -135,11 +135,9 @@ struct BadgeMedalView: View {
                 .lineLimit(1)
                 .padding(.horizontal, size * 0.16)
         case .glyph(let glyph):
-            // emoji 自带颜色，未获得时去色变灰
-            Text(glyph.emoji)
-                .font(.system(size: size * glyph.emblemSize))
-                .saturation(isEarned ? 1 : 0)
-                .opacity(isEarned ? 1 : 0.45)
+            // 与 .symbol 字号 size*0.34 的观感对齐：SF Symbol 字形只占字号框约六成
+            StrokeGlyphView(glyph: glyph)
+                .frame(width: size * 0.40, height: size * 0.40)
         }
     }
 
@@ -154,27 +152,6 @@ struct BadgeMedalView: View {
 }
 
 // MARK: - 金属着色
-
-private extension BadgeGlyph {
-    /// emoji 字号占奖牌边长的比例（构图宽窄不同，单独标定）
-    var emblemSize: CGFloat {
-        switch self {
-        case .dolphin: 0.58
-        case .butterfly: 0.58
-        case .frog: 0.50
-        case .otter: 0.54
-        case .drop: 0.42
-        case .bolt: 0.42
-        case .crown: 0.46
-        case .check: 0.42
-        case .star: 0.44
-        case .flame: 0.42
-        case .splash: 0.48
-        case .waves: 0.46
-        case .sunrise: 0.48
-        }
-    }
-}
 
 /// 一枚奖牌的金属明暗：高光 / 本色 / 暗部 + 光晕
 private struct MedalShading {

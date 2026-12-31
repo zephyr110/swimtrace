@@ -20,30 +20,9 @@ enum BadgeMetal: String {
     case bronze, silver, gold
 }
 
-/// 徽标用系统 emoji 呈现（SF Symbols 没有这些动物，自绘 Path 插画效果不佳，退回 emoji）
+/// 自绘动物剪影（SF Symbols 没有海豚 / 海獭 / 青蛙 / 蝴蝶，视图层按 SF Symbols 风格手绘）
 enum BadgeGlyph: String {
-    // 泳姿：海豚 / 蝴蝶 / 青蛙 / 海獭
     case dolphin, butterfly, frog, otter
-    // 其余徽章
-    case drop, bolt, crown, check, star, flame, splash, waves, sunrise
-
-    var emoji: String {
-        switch self {
-        case .dolphin: "🐬"
-        case .butterfly: "🦋"
-        case .frog: "🐸"
-        case .otter: "🦦"
-        case .drop: "💧"
-        case .bolt: "⚡️"
-        case .crown: "👑"
-        case .check: "✅"
-        case .star: "⭐️"
-        case .flame: "🔥"
-        case .splash: "💦"
-        case .waves: "🌊"
-        case .sunrise: "🌅"
-        }
-    }
 }
 
 enum BadgeCategory: String, CaseIterable, Identifiable {
@@ -116,7 +95,7 @@ enum AchievementCalculator {
 
     static let catalog: [AchievementBadge] = [
         // 里程碑：等级递进系列同轮廓，档位由低到高铜 → 银 → 金（单次距离圆角矩形、累计里程圆形）
-        AchievementBadge(id: "first-swim", category: .milestone, name: "初次下水", detail: "完成第一次游泳训练", emblem: .glyph(.drop), tint: .aqua, form: .circle),
+        AchievementBadge(id: "first-swim", category: .milestone, name: "初次下水", detail: "完成第一次游泳训练", emblem: .symbol("figure.pool.swim"), tint: .aqua, form: .circle),
         AchievementBadge(id: "single-1k", category: .milestone, name: "首公里", detail: "单次游满 1,000 米", emblem: .text("1K"), tint: .blue, form: .roundedRect, metal: .bronze),
         AchievementBadge(id: "single-2k", category: .milestone, name: "两公里", detail: "单次游满 2,000 米", emblem: .text("2K"), tint: .green, form: .roundedRect, metal: .silver),
         AchievementBadge(id: "single-3k", category: .milestone, name: "三公里", detail: "单次游满 3,000 米", emblem: .text("3K"), tint: .orange, form: .roundedRect, metal: .gold),
@@ -124,23 +103,23 @@ enum AchievementCalculator {
         AchievementBadge(id: "total-50k", category: .milestone, name: "五万里程碑", detail: "累计游泳满 50,000 米", emblem: .text("50K"), tint: .pink, form: .circle, metal: .silver),
         AchievementBadge(id: "total-100k", category: .milestone, name: "十万里程碑", detail: "累计游泳满 100,000 米", emblem: .text("100K"), tint: .gold, form: .circle, metal: .gold),
         // 纪录：三角 = 刷新新高，菱形 = 纪录收割，盾形 = 制霸
-        AchievementBadge(id: "first-pb", category: .record, name: "破纪录", detail: "首次刷新任意距离的个人最速", emblem: .glyph(.bolt), tint: .yellow, form: .triangle),
-        AchievementBadge(id: "pb-10", category: .record, name: "纪录收割者", detail: "累计刷新个人最速 10 次", emblem: .glyph(.crown), tint: .red, form: .diamond),
-        AchievementBadge(id: "all-distances", category: .record, name: "全距离制霸", detail: "10 个标准距离全部取得成绩", emblem: .glyph(.check), tint: .green, form: .shield),
+        AchievementBadge(id: "first-pb", category: .record, name: "破纪录", detail: "首次刷新任意距离的个人最速", emblem: .symbol("bolt.fill"), tint: .yellow, form: .triangle),
+        AchievementBadge(id: "pb-10", category: .record, name: "纪录收割者", detail: "累计刷新个人最速 10 次", emblem: .symbol("crown.fill"), tint: .red, form: .diamond),
+        AchievementBadge(id: "all-distances", category: .record, name: "全距离制霸", detail: "10 个标准距离全部取得成绩", emblem: .symbol("checkmark"), tint: .green, form: .shield),
         // 泳姿：四式专项菱形系列（图标 = 海豚 / 青蛙 / 海獭 / 蝴蝶）+ 全能
         AchievementBadge(id: "stroke-freestyle", category: .stroke, name: "自由泳健将", detail: "累计自由泳游满 5,000 米", emblem: .glyph(.dolphin), tint: .blue, form: .diamond),
         AchievementBadge(id: "stroke-breaststroke", category: .stroke, name: "蛙泳健将", detail: "累计蛙泳游满 2,000 米", emblem: .glyph(.frog), tint: .green, form: .diamond),
         AchievementBadge(id: "stroke-backstroke", category: .stroke, name: "仰泳健将", detail: "累计仰泳游满 1,000 米", emblem: .glyph(.otter), tint: .violet, form: .diamond),
         AchievementBadge(id: "stroke-butterfly", category: .stroke, name: "蝶泳健将", detail: "累计蝶泳游满 500 米", emblem: .glyph(.butterfly), tint: .pink, form: .diamond),
-        AchievementBadge(id: "strokes-all", category: .stroke, name: "泳姿全能", detail: "五种泳姿各完成至少一次训练", emblem: .glyph(.star), tint: .gold, form: .diamond),
+        AchievementBadge(id: "strokes-all", category: .stroke, name: "泳姿全能", detail: "五种泳姿各完成至少一次训练", emblem: .symbol("figure.water.fitness"), tint: .gold, form: .diamond),
         // 连续：档位同里程碑，铜 → 银 → 金
-        AchievementBadge(id: "streak-4", category: .streak, name: "坚持四周", detail: "连续 4 周每周至少训练一次", emblem: .glyph(.flame), tint: .orange, form: .circle, metal: .bronze),
-        AchievementBadge(id: "streak-12", category: .streak, name: "坚持一季", detail: "连续 12 周每周至少训练一次", emblem: .glyph(.flame), tint: .red, form: .circle, metal: .silver),
-        AchievementBadge(id: "streak-26", category: .streak, name: "半载不辍", detail: "连续 26 周每周至少训练一次", emblem: .glyph(.flame), tint: .gold, form: .circle, metal: .gold),
-        // 特色：公开水域圆角矩形，横渡盾形，晨泳三角（日出）
-        AchievementBadge(id: "open-water-first", category: .special, name: "公开水域初体验", detail: "完成第一次公开水域训练", emblem: .glyph(.splash), tint: .aqua, form: .roundedRect),
-        AchievementBadge(id: "strait-english", category: .special, name: "横渡英吉利", detail: "累计游泳满 33,000 米，相当于横渡英吉利海峡", emblem: .glyph(.waves), tint: .blue, form: .shield),
-        AchievementBadge(id: "early-bird", category: .special, name: "晨泳者", detail: "在早上 7 点前开始一次训练", emblem: .glyph(.sunrise), tint: .yellow, form: .triangle)
+        AchievementBadge(id: "streak-4", category: .streak, name: "坚持四周", detail: "连续 4 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .orange, form: .circle, metal: .bronze),
+        AchievementBadge(id: "streak-12", category: .streak, name: "坚持一季", detail: "连续 12 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .red, form: .circle, metal: .silver),
+        AchievementBadge(id: "streak-26", category: .streak, name: "半载不辍", detail: "连续 26 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .gold, form: .circle, metal: .gold),
+        // 特色：公开水域圆角矩形，横渡盾形，晨泳三角（日出山峰）
+        AchievementBadge(id: "open-water-first", category: .special, name: "公开水域初体验", detail: "完成第一次公开水域训练", emblem: .symbol("figure.open.water.swim"), tint: .aqua, form: .roundedRect),
+        AchievementBadge(id: "strait-english", category: .special, name: "横渡英吉利", detail: "累计游泳满 33,000 米，相当于横渡英吉利海峡", emblem: .symbol("water.waves"), tint: .blue, form: .shield),
+        AchievementBadge(id: "early-bird", category: .special, name: "晨泳者", detail: "在早上 7 点前开始一次训练", emblem: .symbol("sunrise.fill"), tint: .yellow, form: .triangle)
     ]
 
     private static let orderedCategories: [BadgeCategory] = [.milestone, .record, .stroke, .streak, .special]

@@ -294,7 +294,7 @@ final class AchievementCalculatorTests: XCTestCase {
         for id in ["first-swim", "first-pb", "pb-10", "all-distances", "strokes-all", "open-water-first", "strait-english", "early-bird"] {
             XCTAssertNil(byID[id]?.metal, id)
         }
-        // 四式泳姿专项用 emoji 徽标
+        // 四式泳姿专项用自绘动物剪影
         XCTAssertEqual(byID["stroke-freestyle"]?.emblem, .glyph(.dolphin))
         XCTAssertEqual(byID["stroke-breaststroke"]?.emblem, .glyph(.frog))
         XCTAssertEqual(byID["stroke-backstroke"]?.emblem, .glyph(.otter))
@@ -302,28 +302,28 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertNil(AchievementCalculator.monthlyBadge(year: 2026, month: 12).metal)
     }
 
-    func testAllBadgesUseEmojiGlyphs() {
+    func testCatalogUsesSFSymbolsAndStrokeGlyphs() {
         let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
-        let expected: [String: BadgeGlyph] = [
-            "first-swim": .drop,
-            "first-pb": .bolt,
-            "pb-10": .crown,
-            "all-distances": .check,
-            "strokes-all": .star,
-            "streak-4": .flame,
-            "streak-12": .flame,
-            "streak-26": .flame,
-            "open-water-first": .splash,
-            "strait-english": .waves,
-            "early-bird": .sunrise
+        let symbols: [String: String] = [
+            "first-swim": "figure.pool.swim",
+            "first-pb": "bolt.fill",
+            "pb-10": "crown.fill",
+            "all-distances": "checkmark",
+            "strokes-all": "figure.water.fitness",
+            "streak-4": "flame.fill",
+            "streak-12": "flame.fill",
+            "streak-26": "flame.fill",
+            "open-water-first": "figure.open.water.swim",
+            "strait-english": "water.waves",
+            "early-bird": "sunrise.fill"
         ]
-        for (id, glyph) in expected {
-            XCTAssertEqual(byID[id]?.emblem, .glyph(glyph), id)
+        for (id, name) in symbols {
+            XCTAssertEqual(byID[id]?.emblem, .symbol(name), id)
         }
-        // 目录里不再有 SF Symbol 徽标（月度是 .text，不在 catalog 里）
-        for badge in AchievementCalculator.catalog {
-            if case .symbol = badge.emblem {
-                XCTFail("\(badge.id) 仍是 symbol")
+        // 四式泳姿专项的动物 SF Symbols 没有，走自绘剪影
+        for id in ["stroke-freestyle", "stroke-breaststroke", "stroke-backstroke", "stroke-butterfly"] {
+            guard case .glyph = byID[id]?.emblem else {
+                return XCTFail("\(id) 应为自绘剪影")
             }
         }
     }
