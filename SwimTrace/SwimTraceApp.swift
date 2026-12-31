@@ -3,7 +3,7 @@ import SwiftData
 import UIKit
 
 @main
-struct SwimLogApp: App {
+struct SwimTraceApp: App {
     private let container: ModelContainer
 
     init() {

@@ -1,5 +1,5 @@
 import XCTest
-@testable import SwimLog
+@testable import SwimTrace
 
 final class HealthWorkoutMapperTests: XCTestCase {
     func testStrokeMapping() {

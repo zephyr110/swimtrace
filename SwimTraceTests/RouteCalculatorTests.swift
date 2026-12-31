@@ -1,5 +1,5 @@
 import XCTest
-@testable import SwimLog
+@testable import SwimTrace
 
 final class RouteCalculatorTests: XCTestCase {
     private func point(_ lat: Double, _ lon: Double) -> SwimRoutePoint {

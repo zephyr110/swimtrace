@@ -1,5 +1,5 @@
 import XCTest
-@testable import SwimLog
+@testable import SwimTrace
 
 final class WeatherClientTests: XCTestCase {
     private func utcDate(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {

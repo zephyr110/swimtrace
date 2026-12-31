@@ -1,5 +1,5 @@
 import XCTest
-@testable import SwimLog
+@testable import SwimTrace
 
 final class PersonalBestCalculatorTests: XCTestCase {
     private func snap(_ date: Date = Date(), distance: Int, duration: Double = 0, splits: [SwimSplit] = []) -> WorkoutSnapshot {

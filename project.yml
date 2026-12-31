@@ -1,4 +1,4 @@
-name: SwimLog
+name: SwimTrace
 options:
   bundleIdPrefix: com.zephyr
   deploymentTarget:
@@ -12,15 +12,15 @@ settings:
     SWIFT_STRICT_CONCURRENCY: minimal
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
-  SwimLog:
+  SwimTrace:
     type: application
     platform: iOS
     sources:
-      - path: SwimLog
+      - path: SwimTrace
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.zephyr.swimlog
-        PRODUCT_NAME: SwimLog
+        PRODUCT_BUNDLE_IDENTIFIER: com.zephyr.swimtrace
+        PRODUCT_NAME: SwimTrace
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
@@ -30,7 +30,7 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SWIFT_EMIT_LOC_STRINGS: YES
     info:
-      path: SwimLog/Info.plist
+      path: SwimTrace/Info.plist
       properties:
         CFBundleDisplayName: 泳迹
         CFBundleDevelopmentRegion: zh-Hans
@@ -48,37 +48,37 @@ targets:
         UIBackgroundModes:
           - location
     entitlements:
-      path: Config/SwimLog.entitlements
+      path: Config/SwimTrace.entitlements
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.icloud-services:
           - CloudKit
         com.apple.developer.icloud-container-identifiers:
-          - iCloud.com.zephyr.swimlog
-  SwimLogTests:
+          - iCloud.com.zephyr.swimtrace
+  SwimTraceTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: SwimLogTests
+      - path: SwimTraceTests
     dependencies:
-      - target: SwimLog
+      - target: SwimTrace
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.zephyr.swimlog.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.zephyr.swimtrace.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SwimLog.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SwimLog"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SwimTrace.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/SwimTrace"
         BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
-  SwimLog:
+  SwimTrace:
     build:
       targets:
-        SwimLog: all
-        SwimLogTests: [test]
+        SwimTrace: all
+        SwimTraceTests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - SwimLogTests
+        - SwimTraceTests
     archive:
       config: Release

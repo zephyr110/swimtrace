@@ -1,4 +1,4 @@
-# 泳迹 SwimLog
+# 泳迹 SwimTrace
 
 一款游泳记录 iOS App，视觉语言对齐 iPhone 自带健身（Fitness）App：纯黑背景、三环配色、青色主色、大号等宽数字。
 
@@ -27,14 +27,14 @@
 
 ```
 project.yml                 xcodegen 工程描述（Info.plist / entitlements 也由它生成）
-SwimLog/
+SwimTrace/
   Model/                    SwiftData 模型：SwimWorkout、SwimGoals、SwimSplit、SwimStroke、WorkoutSnapshot
   Core/                     纯计算逻辑：配速 / 最速（滚动窗口）/ 目标区间 / 月历网格 / 进阶指标 / 横渡海峡 / 中文格式化
   Persistence/              ModelContainer（CloudKit 失败时回落本机）
   Health/                   HealthKit 导入与纯映射逻辑
   Debug/                    演示数据种子（仅 DEBUG，由启动参数触发）
   Views/                    四个 Tab（摘要 / 历史 / 数据 / 纪录）+ 详情、表单、设置
-SwimLogTests/               单元测试（计算器、月历、健康数据映射）
+SwimTraceTests/               单元测试（计算器、月历、健康数据映射）
 Scripts/make_icon.swift     App 图标生成脚本
 ```
 
@@ -45,21 +45,21 @@ Scripts/make_icon.swift     App 图标生成脚本
 xcodegen generate
 
 # 2. 构建（模拟器）
-xcodebuild -project SwimLog.xcodeproj -scheme SwimLog \
+xcodebuild -project SwimTrace.xcodeproj -scheme SwimTrace \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   -derivedDataPath build build
 
 # 3. 安装并启动（附带演示数据）
-xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/SwimLog.app
-xcrun simctl launch booted com.zephyr.swimlog -seedDemoData
+xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/SwimTrace.app
+xcrun simctl launch booted com.zephyr.swimtrace -seedDemoData
 ```
 
-也可以直接用 Xcode 打开 `SwimLog.xcodeproj` 运行。
+也可以直接用 Xcode 打开 `SwimTrace.xcodeproj` 运行。
 
 ## 测试
 
 ```bash
-xcodebuild -project SwimLog.xcodeproj -scheme SwimLog \
+xcodebuild -project SwimTrace.xcodeproj -scheme SwimTrace \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   -derivedDataPath build test
 ```
@@ -86,7 +86,7 @@ xcodebuild -project SwimLog.xcodeproj -scheme SwimLog \
 
 ## HealthKit 与 iCloud 说明
 
-- 真机运行需在 Xcode 中为 SwimLog target 选择自己的 Team，并在开发者账号里启用 HealthKit 与 iCloud（CloudKit）能力；`project.yml` 已声明 `iCloud.com.zephyr.swimlog` 容器与 HealthKit entitlement。
+- 真机运行需在 Xcode 中为 SwimTrace target 选择自己的 Team，并在开发者账号里启用 HealthKit 与 iCloud（CloudKit）能力；`project.yml` 已声明 `iCloud.com.zephyr.swimtrace` 容器与 HealthKit entitlement。
 - 未登录 iCloud 或容器不可用时，`Persistence` 会自动回落为本机存储，设置页显示「未启用 · 仅本机存储」。
 - 健康导入会创建系统授权弹窗，需用户允许读取「体能训练」「游泳距离」「划水次数」「心率」「动态千卡」与「水温」。分段由 lap 事件换算：25 米池两趟合一段、50 米池一趟一段、100 米池一趟拆两段；公开水域（泳池位置元数据 = openWater）导入后无分段、无泳池长度。划水次数取训练关联的划水总数、平均心率取心率均值、动态千卡取活动能量总和；水温取训练时间窗口 `[开始, 结束)` 内 `waterTemperature` 样本（Apple Watch Ultra 游泳时自动记录，系补充数据，读不到不影响导入）的均值。
 - 公开水域记录需要定位权限（`NSLocationWhenInUseUsageDescription`）；`UIBackgroundModes` 声明了 `location`，锁屏后轨迹仍会继续记录。种子数据含一条带合成环湖轨迹的公开水域训练（id 末尾 `…0099`）。

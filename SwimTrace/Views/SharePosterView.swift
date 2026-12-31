@@ -211,7 +211,7 @@ struct WorkoutSharePoster: View {
     private var footer: some View {
         HStack(spacing: 6) {
             Image(systemName: "figure.pool.swim")
-            Text("泳迹 SwimLog")
+            Text("泳迹 SwimTrace")
         }
         .font(.footnote.weight(.semibold))
         .foregroundStyle(.tertiary)

@@ -6,7 +6,7 @@ import AppKit
 
 let outputPath = CommandLine.arguments.count > 1
     ? CommandLine.arguments[1]
-    : "SwimLog/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+    : "SwimTrace/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
 
 let size = 1024
 guard let rep = NSBitmapImageRep(
