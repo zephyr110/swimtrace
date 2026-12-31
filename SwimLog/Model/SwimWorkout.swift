@@ -87,7 +87,8 @@ final class SwimWorkout {
             distanceMeters: distanceMeters,
             durationSeconds: durationSeconds,
             splits: splits,
-            isOpenWater: isOpenWater
+            isOpenWater: isOpenWater,
+            stroke: stroke
         )
     }
 }

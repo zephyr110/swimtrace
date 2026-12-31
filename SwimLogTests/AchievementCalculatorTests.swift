@@ -1,0 +1,267 @@
+import XCTest
+@testable import SwimLog
+
+final class AchievementCalculatorTests: XCTestCase {
+    private var calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        c.firstWeekday = 2
+        return c
+    }()
+
+    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 12, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+    }
+
+    private func snap(
+        _ date: Date,
+        distance: Int,
+        duration: Double = 0,
+        isOpenWater: Bool = false,
+        stroke: SwimStroke = .unknown
+    ) -> WorkoutSnapshot {
+        WorkoutSnapshot(
+            id: UUID(),
+            date: date,
+            distanceMeters: distance,
+            durationSeconds: duration,
+            splits: [],
+            isOpenWater: isOpenWater,
+            stroke: stroke
+        )
+    }
+
+    private func statuses(_ workouts: [WorkoutSnapshot], now: Date) -> [String: BadgeStatus] {
+        let sections = AchievementCalculator.sections(for: workouts, now: now, calendar: calendar)
+        return Dictionary(uniqueKeysWithValues: sections.flatMap(\.statuses).map { ($0.id, $0) })
+    }
+
+    func testFirstSwimAndSingleDistanceMilestones() {
+        // 乱序传入也能算
+        let workouts = [
+            snap(date(2026, 11, 20), distance: 3200),
+            snap(date(2026, 11, 1), distance: 600),
+            snap(date(2026, 11, 10), distance: 2500),
+            snap(date(2026, 11, 3), distance: 1500)
+        ]
+        let s = statuses(workouts, now: date(2026, 12, 31))
+        XCTAssertEqual(s["first-swim"]?.earnedDate, date(2026, 11, 1))
+        XCTAssertEqual(s["single-1k"]?.earnedDate, date(2026, 11, 3))
+        XCTAssertEqual(s["single-2k"]?.earnedDate, date(2026, 11, 10))
+        XCTAssertEqual(s["single-3k"]?.earnedDate, date(2026, 11, 20))
+        XCTAssertNil(s["single-3k"]?.progress)
+    }
+
+    func testCumulativeMilestonesEarnAtCrossing() {
+        let workouts = [
+            snap(date(2026, 11, 1), distance: 6000),
+            snap(date(2026, 11, 5), distance: 5000),
+            snap(date(2026, 11, 9), distance: 30000)
+        ]
+        let s = statuses(workouts, now: date(2026, 12, 31))
+        XCTAssertEqual(s["total-10k"]?.earnedDate, date(2026, 11, 5))
+        // 41,000 < 50,000：未获得但带进度
+        XCTAssertNil(s["total-50k"]?.earnedDate)
+        XCTAssertEqual(s["total-50k"]?.progress ?? 0, 0.82, accuracy: 0.0001)
+        XCTAssertEqual(s["total-50k"]?.progressText, "41,000 / 50,000 米")
+        XCTAssertEqual(s["total-100k"]?.progressText, "41,000 / 100,000 米")
+    }
+
+    func testLockedSingleDistanceShowsLongestProgress() {
+        let workouts = [snap(date(2026, 11, 1), distance: 800)]
+        let s = statuses(workouts, now: date(2026, 12, 31))
+        XCTAssertNil(s["single-1k"]?.earnedDate)
+        XCTAssertEqual(s["single-1k"]?.progress ?? 0, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(s["single-1k"]?.progressText, "单次最长 800 / 1,000 米")
+
+        let empty = statuses([], now: date(2026, 12, 31))
+        XCTAssertNil(empty["first-swim"]?.earnedDate)
+        XCTAssertNil(empty["first-swim"]?.progress)
+        XCTAssertEqual(empty["single-1k"]?.progress ?? -1, 0)
+    }
+
+    func testStraitCrossingUsesEnglishStraitWidth() {
+        let under = [snap(date(2026, 11, 1), distance: 32_999)]
+        let s = statuses(under, now: date(2026, 12, 31))
+        XCTAssertNil(s["strait-english"]?.earnedDate)
+        XCTAssertEqual(s["strait-english"]?.progressText, "32,999 / 33,000 米")
+
+        let over = [
+            snap(date(2026, 11, 1), distance: 20_000),
+            snap(date(2026, 11, 8), distance: 13_000)
+        ]
+        XCTAssertEqual(statuses(over, now: date(2026, 12, 31))["strait-english"]?.earnedDate, date(2026, 11, 8))
+    }
+
+    func testPBImprovementsBadges() {
+        // 12 次 50 米成绩逐个变快：11 次刷新，第 10 次刷新发生在 11 月 11 日
+        let improved = (0..<12).map { i in
+            snap(date(2026, 11, 1 + i), distance: 50, duration: 100 - Double(i))
+        }
+        let s = statuses(improved, now: date(2026, 12, 31))
+        XCTAssertEqual(s["first-pb"]?.earnedDate, date(2026, 11, 2))
+        XCTAssertEqual(s["pb-10"]?.earnedDate, date(2026, 11, 11))
+
+        // 只有 5 次递减成绩：刷新 4 次（首次不算），未获得但有进度
+        let fewer = (0..<5).map { i in
+            snap(date(2026, 11, 1 + i), distance: 50, duration: 100 - Double(i))
+        }
+        let partial = statuses(fewer, now: date(2026, 12, 31))
+        XCTAssertEqual(partial["first-pb"]?.earnedDate, date(2026, 11, 2))
+        XCTAssertNil(partial["pb-10"]?.earnedDate)
+        XCTAssertEqual(partial["pb-10"]?.progress ?? 0, 0.4, accuracy: 0.0001)
+        XCTAssertEqual(partial["pb-10"]?.progressText, "已刷新 4 / 10 次")
+    }
+
+    func testAllDistancesBadge() {
+        let distances = PersonalBestCalculator.distances
+        // 无分段训练：只有总距离恰好等于标准距离时才计入该距离成绩
+        let full = distances.enumerated().map { i, d in
+            snap(date(2026, 11, 1 + i), distance: d, duration: Double(d) * 1.2)
+        }
+        XCTAssertEqual(statuses(full, now: date(2026, 12, 31))["all-distances"]?.earnedDate, date(2026, 11, 10))
+
+        let partial = statuses(Array(full.dropLast()), now: date(2026, 12, 31))
+        XCTAssertNil(partial["all-distances"]?.earnedDate)
+        XCTAssertEqual(partial["all-distances"]?.progress ?? 0, 0.9, accuracy: 0.0001)
+        XCTAssertEqual(partial["all-distances"]?.progressText, "已覆盖 9 / 10 个距离")
+    }
+
+    func testStrokesBadge() {
+        let all = SwimStroke.pickerCases.enumerated().map { i, stroke in
+            snap(date(2026, 11, 1 + i), distance: 100, stroke: stroke)
+        }
+        XCTAssertEqual(statuses(all, now: date(2026, 12, 31))["strokes-all"]?.earnedDate, date(2026, 11, 5))
+
+        // 未知泳姿不计入
+        let partialWorkouts = [
+            snap(date(2026, 11, 1), distance: 100, stroke: .freestyle),
+            snap(date(2026, 11, 2), distance: 100, stroke: .breaststroke),
+            snap(date(2026, 11, 3), distance: 100, stroke: .backstroke),
+            snap(date(2026, 11, 4), distance: 100, stroke: .unknown)
+        ]
+        let partial = statuses(partialWorkouts, now: date(2026, 12, 31))
+        XCTAssertNil(partial["strokes-all"]?.earnedDate)
+        XCTAssertEqual(partial["strokes-all"]?.progress ?? 0, 0.6, accuracy: 0.0001)
+        XCTAssertEqual(partial["strokes-all"]?.progressText, "已解锁 3 / 5 种泳姿")
+    }
+
+    func testStreakBadgesCountConsecutiveWeeks() {
+        // 11-02、11-09、11-16、11-23 都是周一
+        let fourWeeks = [
+            snap(date(2026, 11, 4), distance: 1000),
+            snap(date(2026, 11, 11), distance: 1000),
+            snap(date(2026, 11, 18), distance: 1000),
+            snap(date(2026, 11, 25), distance: 1000)
+        ]
+        let s = statuses(fourWeeks, now: date(2026, 11, 28))
+        XCTAssertEqual(s["streak-4"]?.earnedDate, date(2026, 11, 25))
+        XCTAssertNil(s["streak-12"]?.earnedDate)
+        XCTAssertEqual(s["streak-12"]?.progressText, "已连续 4 / 12 周")
+        XCTAssertEqual(s["streak-12"]?.progress ?? 0, 4.0 / 12.0, accuracy: 0.0001)
+    }
+
+    func testStreakBreaksOnGapWeek() {
+        // 缺 11-09 那一周，11-16 起重新计数
+        let broken = [
+            snap(date(2026, 11, 4), distance: 1000),
+            snap(date(2026, 11, 17), distance: 1000),   // 11-16 周
+            snap(date(2026, 11, 24), distance: 1000),   // 11-23 周
+            snap(date(2026, 12, 1), distance: 1000),    // 11-30 周
+            snap(date(2026, 12, 8), distance: 1000)     // 12-07 周
+        ]
+        let s = statuses(broken, now: date(2026, 12, 9))
+        XCTAssertEqual(s["streak-4"]?.earnedDate, date(2026, 12, 8))
+
+        // 去掉最后一练，当前只连续 3 周
+        let partial = statuses(Array(broken.dropLast()), now: date(2026, 12, 9))
+        XCTAssertNil(partial["streak-4"]?.earnedDate)
+        XCTAssertEqual(partial["streak-4"]?.progressText, "已连续 3 / 4 周")
+    }
+
+    func testMonthlyChallengesPerMonth() {
+        let workouts = [
+            snap(date(2026, 10, 10), distance: 4000),
+            snap(date(2026, 10, 20), distance: 3000),
+            snap(date(2026, 11, 5), distance: 6000),
+            snap(date(2026, 11, 15), distance: 6000),
+            snap(date(2026, 12, 1), distance: 12_000)
+        ]
+        let sections = AchievementCalculator.sections(for: workouts, now: date(2026, 12, 20), calendar: calendar)
+        let monthly = sections.first { $0.category == .monthly }?.statuses ?? []
+        XCTAssertEqual(monthly.map(\.id), ["monthly-2026-12", "monthly-2026-11", "monthly-2026-10"])
+        let byID = Dictionary(uniqueKeysWithValues: monthly.map { ($0.id, $0) })
+        XCTAssertEqual(byID["monthly-2026-12"]?.earnedDate, date(2026, 12, 1))
+        XCTAssertEqual(byID["monthly-2026-12"]?.badge.name, "12 月挑战")
+        XCTAssertEqual(byID["monthly-2026-12"]?.badge.emblem, .text("12月"))
+        XCTAssertEqual(byID["monthly-2026-11"]?.earnedDate, date(2026, 11, 15))
+        XCTAssertNil(byID["monthly-2026-10"]?.earnedDate)
+        XCTAssertEqual(byID["monthly-2026-10"]?.progress ?? 0, 0.7, accuracy: 0.0001)
+        XCTAssertEqual(byID["monthly-2026-10"]?.progressText, "7,000 / 10,000 米")
+    }
+
+    func testMonthlyChallengeMonthBoundariesAndCurrentMonth() {
+        // 10-31 深夜与 11-01 凌晨分属两个月；12 月没训练也列出当前月
+        let workouts = [
+            snap(date(2026, 10, 31, 23, 30), distance: 6000),
+            snap(date(2026, 11, 1, 0, 30), distance: 4000)
+        ]
+        let sections = AchievementCalculator.sections(for: workouts, now: date(2026, 12, 5), calendar: calendar)
+        let monthly = sections.first { $0.category == .monthly }?.statuses ?? []
+        XCTAssertEqual(monthly.map(\.id), ["monthly-2026-12", "monthly-2026-11", "monthly-2026-10"])
+        let byID = Dictionary(uniqueKeysWithValues: monthly.map { ($0.id, $0) })
+        XCTAssertNil(byID["monthly-2026-11"]?.earnedDate)
+        XCTAssertEqual(byID["monthly-2026-11"]?.progressText, "4,000 / 10,000 米")
+        XCTAssertEqual(byID["monthly-2026-10"]?.progressText, "6,000 / 10,000 米")
+        XCTAssertNil(byID["monthly-2026-12"]?.earnedDate)
+        XCTAssertEqual(byID["monthly-2026-12"]?.progress ?? -1, 0)
+        XCTAssertEqual(byID["monthly-2026-12"]?.progressText, "0 / 10,000 米")
+    }
+
+    func testEarlyBirdRequiresStartBeforeSeven() {
+        let late = [snap(date(2026, 11, 1, 7, 0), distance: 1000)]
+        let lateStatus = statuses(late, now: date(2026, 12, 31))["early-bird"]
+        XCTAssertNil(lateStatus?.earnedDate)
+        XCTAssertNil(lateStatus?.progress)
+        XCTAssertNil(lateStatus?.progressText)
+
+        let early = [
+            snap(date(2026, 11, 2, 19, 0), distance: 1000),
+            snap(date(2026, 11, 3, 6, 30), distance: 1000),
+            snap(date(2026, 11, 4, 6, 0), distance: 1000)
+        ]
+        XCTAssertEqual(statuses(early, now: date(2026, 12, 31))["early-bird"]?.earnedDate, date(2026, 11, 3, 6, 30))
+    }
+
+    func testOpenWaterFirstBadge() {
+        let workouts = [
+            snap(date(2026, 11, 1), distance: 1000),
+            snap(date(2026, 11, 8), distance: 2200, isOpenWater: true),
+            snap(date(2026, 11, 15), distance: 2500, isOpenWater: true)
+        ]
+        XCTAssertEqual(statuses(workouts, now: date(2026, 12, 31))["open-water-first"]?.earnedDate, date(2026, 11, 8))
+        let poolOnly = [snap(date(2026, 11, 1), distance: 1000)]
+        XCTAssertNil(statuses(poolOnly, now: date(2026, 12, 31))["open-water-first"]?.earnedDate)
+    }
+
+    func testSectionsGroupCatalogAndOrderEarnedBadges() {
+        // 空数据：五个分组都在（月度只列当前月），全部未获得
+        let emptySections = AchievementCalculator.sections(for: [], now: date(2026, 12, 31), calendar: calendar)
+        XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .streak, .special, .monthly])
+        XCTAssertEqual(emptySections.map { $0.statuses.count }, [7, 4, 3, 3, 1])
+        XCTAssertTrue(AchievementCalculator.earnedBadges(in: emptySections).isEmpty)
+
+        let workouts = [
+            snap(date(2026, 11, 1), distance: 600),
+            snap(date(2026, 11, 8), distance: 1200, stroke: .freestyle),
+            snap(date(2026, 11, 15), distance: 2500, isOpenWater: true)
+        ]
+        let sections = AchievementCalculator.sections(for: workouts, now: date(2026, 11, 20), calendar: calendar)
+        let earned = AchievementCalculator.earnedBadges(in: sections)
+        let dates = earned.compactMap(\.earnedDate)
+        XCTAssertEqual(dates, dates.sorted(by: >), "已获得徽章按获得时间从新到旧")
+        XCTAssertEqual(Set(earned.map(\.id)), ["first-swim", "single-1k", "single-2k", "open-water-first"])
+        // 同日多枚保持目录顺序：两公里（里程碑）排在公开水域（特色）前
+        XCTAssertEqual(earned.filter { $0.earnedDate == date(2026, 11, 15) }.map(\.id), ["single-2k", "open-water-first"])
+    }
+}

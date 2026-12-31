@@ -20,6 +20,7 @@ enum DebugLaunch {
             return tab
         }
         if recordDetailDistance != nil { return .records }
+        if opensAchievements || achievementDetailID != nil { return .records }
         if historyDetailWorkoutID != nil { return .history }
         return .summary
     }
@@ -63,6 +64,16 @@ enum DebugLaunch {
 
     static var recordDetailDistance: Int? {
         value(after: "-recordDetail").flatMap(Int.init)
+    }
+
+    /// 纪录页自动推入成就徽章页
+    static var opensAchievements: Bool {
+        ProcessInfo.processInfo.arguments.contains("-achievements")
+    }
+
+    /// 配合 -achievements：推入后自动弹出该徽章的详情
+    static var achievementDetailID: String? {
+        value(after: "-achievementDetail")
     }
 
     static var historyDetailWorkoutID: UUID? {
