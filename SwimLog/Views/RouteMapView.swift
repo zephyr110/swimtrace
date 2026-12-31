@@ -13,49 +13,203 @@ struct RoutePinLabel: View {
             .frame(width: 22, height: 22)
             .background(color, in: Circle())
             .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
+            .shadow(color: color.opacity(0.8), radius: 4)
     }
 }
 
-/// 训练详情里的轨迹地图：按轨迹包围盒取景，标出起终点
-struct RouteMapView: View {
-    let route: [SwimRoutePoint]
+/// 轨迹端点样式：公开水域用「起 / 终」字牌，横渡海峡用光点
+enum RouteEndpointStyle {
+    case pins
+    case dots
+}
 
-    private var region: MKCoordinateRegion {
+/// 轨迹发光线条：三层描边叠出光晕（宽淡 → 中 → 亮核），横渡卡与公开水域地图共用
+struct RouteGlow: View {
+    let points: [CGPoint]
+    var endpoint: RouteEndpointStyle = .dots
+
+    var body: some View {
+        if let first = points.first, let last = points.last {
+            ZStack {
+                if points.count >= 2 {
+                    let path = Self.path(points)
+                    path.stroke(Theme.accent.opacity(0.35), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 6)
+                    path.stroke(Theme.accent.opacity(0.55), style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 2)
+                    path.stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                }
+                switch endpoint {
+                case .dots:
+                    endpointDot.position(first)
+                    if points.count > 1 { endpointDot.position(last) }
+                case .pins:
+                    // 起点偏左上、终点偏右下（同原 Annotation 锚点）：闭环轨迹两点重合也不互相遮挡
+                    RoutePinLabel(text: "起", color: Theme.accent)
+                        .position(x: first.x - 11, y: first.y - 11)
+                        .accessibilityLabel("起点")
+                    if points.count > 1 {
+                        RoutePinLabel(text: "终", color: Theme.exerciseGreen)
+                            .position(x: last.x + 11, y: last.y + 11)
+                            .accessibilityLabel("终点")
+                    }
+                }
+            }
+        }
+    }
+
+    private static func path(_ points: [CGPoint]) -> Path {
+        var path = Path()
+        path.move(to: points[0])
+        for point in points.dropFirst() { path.addLine(to: point) }
+        return path
+    }
+
+    private var endpointDot: some View {
+        Circle()
+            .fill(Theme.accent)
+            .frame(width: 9, height: 9)
+            .overlay {
+                Circle().stroke(.white.opacity(0.85), lineWidth: 1.5)
+            }
+            .shadow(color: Theme.accent.opacity(0.9), radius: 4)
+    }
+}
+
+/// 地图投影：与 MapKit 取景一致（Web Mercator，区域完整放入、短边适配居中）
+enum MapProjection {
+    /// 固定区域的投影：坐标 → 视图坐标
+    static func project(_ coordinate: CLLocationCoordinate2D, in region: MKCoordinateRegion, size: CGSize) -> CGPoint {
+        let ySpan = mercatorY(region.center.latitude + region.span.latitudeDelta / 2)
+            - mercatorY(region.center.latitude - region.span.latitudeDelta / 2)
+        let scale = min(size.width / region.span.longitudeDelta, size.height / ySpan)
+        return CGPoint(
+            x: size.width / 2 + (coordinate.longitude - region.center.longitude) * scale,
+            y: size.height / 2 - (mercatorY(coordinate.latitude) - mercatorY(region.center.latitude)) * scale
+        )
+    }
+
+    /// 可拖动地图的投影：按当前可见地图矩形（onMapCameraChange 给出）线性映射
+    static func viewPoint(for coordinate: CLLocationCoordinate2D, in rect: MKMapRect, size: CGSize) -> CGPoint {
+        guard rect.size.width > 0, rect.size.height > 0 else { return .zero }
+        let point = MKMapPoint(coordinate)
+        return CGPoint(
+            x: (point.x - rect.origin.x) / rect.size.width * size.width,
+            y: (point.y - rect.origin.y) / rect.size.height * size.height
+        )
+    }
+
+    static func mercatorY(_ latitude: Double) -> Double {
+        log(tan(.pi / 4 + latitude * .pi / 360)) * 180 / .pi
+    }
+
+    /// 以轨迹包围盒取景：放大 multiplier 倍，最小跨度兜底
+    static func region(around route: [SwimRoutePoint], multiplier: Double, minimumSpan: Double) -> MKCoordinateRegion {
         guard let box = RouteCalculator.boundingBox(of: route) else {
             return MKCoordinateRegion(
                 center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
-                span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+                span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
             )
         }
         return MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: box.centerLat, longitude: box.centerLon),
             span: MKCoordinateSpan(
-                latitudeDelta: max(box.latDelta * 1.6, 0.0015),
-                longitudeDelta: max(box.lonDelta * 1.6, 0.0015)
+                latitudeDelta: max(box.latDelta * multiplier, minimumSpan),
+                longitudeDelta: max(box.lonDelta * multiplier, minimumSpan)
             )
         )
     }
+}
+
+/// 地图右上角的玻璃圆钮：展开大窗（横渡卡与公开水域地图共用）
+struct ExpandMapButton: View {
+    var action: () -> Void
 
     var body: some View {
-        Map(initialPosition: .region(region), interactionModes: [.pan, .zoom]) {
-            MapPolyline(coordinates: route.map(\.coordinate))
-                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-            // 起终点锚点错开：闭环轨迹两点重合时也不互相遮挡
-            if let start = route.first {
-                Annotation("", coordinate: start.coordinate, anchor: .bottomTrailing) {
-                    RoutePinLabel(text: "起", color: Theme.accent)
-                        .accessibilityLabel("起点")
-                }
-            }
-            if route.count > 1, let end = route.last {
-                Annotation("", coordinate: end.coordinate, anchor: .topLeading) {
-                    RoutePinLabel(text: "终", color: Theme.exerciseGreen)
-                        .accessibilityLabel("终点")
-                }
+        Button(action: action) {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("展开地图")
+    }
+}
+
+/// 训练详情里的公开水域轨迹地图：静态取景 + 发光轨迹，点按弹出可拖动的大图
+struct RouteMapView: View {
+    let workout: SwimWorkout
+    @State private var showExpanded = false
+
+    private var region: MKCoordinateRegion {
+        MapProjection.region(around: workout.route, multiplier: 1.6, minimumSpan: 0.0015)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let points = workout.route.map { MapProjection.project($0.coordinate, in: region, size: geo.size) }
+            ZStack {
+                Map(initialPosition: .region(region), interactionModes: [])
+                    .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+                RouteGlow(points: points, endpoint: .pins)
             }
         }
-        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .frame(height: 240)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            ExpandMapButton { showExpanded = true }
+                .padding(10)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .onTapGesture { showExpanded = true }
+        .sheet(isPresented: $showExpanded) {
+            WorkoutRouteMapSheet(workout: workout)
+        }
+    }
+}
+
+/// 大窗里的可拖动 / 缩放地图：发光轨迹覆盖层按 onMapCameraChange 的可见矩形同步
+struct InteractiveRouteMap: View {
+    let route: [SwimRoutePoint]
+    let region: MKCoordinateRegion
+    var endpoint: RouteEndpointStyle = .pins
+    /// 相机变化时回报当前可见区域（分享时按当前取景渲染）
+    var onRegionChange: ((MKCoordinateRegion) -> Void)? = nil
+
+    @State private var camera: MapCameraPosition
+    @State private var visibleRect: MKMapRect?
+
+    init(route: [SwimRoutePoint], region: MKCoordinateRegion, endpoint: RouteEndpointStyle = .pins, onRegionChange: ((MKCoordinateRegion) -> Void)? = nil) {
+        self.route = route
+        self.region = region
+        self.endpoint = endpoint
+        self.onRegionChange = onRegionChange
+        _camera = State(initialValue: .region(region))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            Map(position: $camera, interactionModes: [.pan, .zoom])
+                .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+                .onMapCameraChange(frequency: .continuous) { context in
+                    visibleRect = context.rect
+                    onRegionChange?(context.region)
+                }
+                .overlay {
+                    let points = projectedPoints(in: geo.size)
+                    RouteGlow(points: points, endpoint: endpoint)
+                }
+        }
+    }
+
+    /// 首帧还没收到相机回调时按初始 region 投影兜底
+    private func projectedPoints(in size: CGSize) -> [CGPoint] {
+        if let rect = visibleRect {
+            return route.map { MapProjection.viewPoint(for: $0.coordinate, in: rect, size: size) }
+        }
+        return route.map { MapProjection.project($0.coordinate, in: region, size: size) }
     }
 }

@@ -39,7 +39,7 @@ struct WorkoutDetailView: View {
                 header
                 StatGrid(columns: 2, metrics: detailMetrics, flat: true)
                 if workout.isOpenWater, !workout.route.isEmpty {
-                    RouteMapView(route: workout.route)
+                    RouteMapView(workout: workout)
                         .cardStyle()
                         .padding(.horizontal, 16)
                 }

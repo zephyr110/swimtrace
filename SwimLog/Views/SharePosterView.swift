@@ -324,6 +324,8 @@ struct SharePosterPayload: Identifiable {
 /// 分享前先展示海报原图，确认后进系统分享面板
 struct SharePreviewSheet: View {
     let image: UIImage
+    /// 读屏文案：海报是训练分享图还是地图分享图
+    var accessibilityLabel: String = "训练分享海报预览"
 
     @Environment(\.dismiss) private var dismiss
     @State private var showActivity = false
@@ -341,7 +343,7 @@ struct SharePreviewSheet: View {
                     }
                     .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
                     .padding(.horizontal, 32)
-                    .accessibilityLabel("训练分享海报预览")
+                    .accessibilityLabel(accessibilityLabel)
                 Button {
                     showActivity = true
                 } label: {
