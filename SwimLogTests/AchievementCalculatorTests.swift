@@ -244,11 +244,69 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertNil(statuses(poolOnly, now: date(2026, 12, 31))["open-water-first"]?.earnedDate)
     }
 
+    func testStrokeBadges() {
+        let workouts = [
+            snap(date(2026, 11, 1), distance: 3000, stroke: .freestyle),
+            snap(date(2026, 11, 2), distance: 2500, stroke: .freestyle),   // 自由泳累计 5,500 过线
+            snap(date(2026, 11, 3), distance: 2000, stroke: .medley),      // 混合泳不计入任何专项
+            snap(date(2026, 11, 4), distance: 800, stroke: .breaststroke),
+            snap(date(2026, 11, 5), distance: 300, stroke: .backstroke)
+        ]
+        let s = statuses(workouts, now: date(2026, 12, 31))
+        XCTAssertEqual(s["stroke-freestyle"]?.earnedDate, date(2026, 11, 2))
+        XCTAssertNil(s["stroke-breaststroke"]?.earnedDate)
+        XCTAssertEqual(s["stroke-breaststroke"]?.progress ?? 0, 0.4, accuracy: 0.0001)
+        XCTAssertEqual(s["stroke-breaststroke"]?.progressText, "800 / 2,000 米")
+        XCTAssertEqual(s["stroke-backstroke"]?.progressText, "300 / 1,000 米")
+        XCTAssertEqual(s["stroke-butterfly"]?.progress ?? -1, 0)
+        XCTAssertEqual(s["stroke-butterfly"]?.progressText, "0 / 500 米")
+        XCTAssertEqual(s["strokes-all"]?.badge.category, .stroke)
+    }
+
+    func testBadgeFormsSpreadAcrossCatalog() {
+        let forms = Set(AchievementCalculator.catalog.map(\.form))
+        XCTAssertEqual(forms, Set([.circle, .roundedRect, .triangle, .shield, .diamond]))
+        XCTAssertEqual(AchievementCalculator.monthlyBadge(year: 2026, month: 12).form, .hexagon)
+        // 同一等级系列共用一种轮廓
+        let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
+        XCTAssertEqual(byID["single-1k"]?.form, byID["single-3k"]?.form)
+        XCTAssertEqual(byID["total-10k"]?.form, byID["total-100k"]?.form)
+        XCTAssertEqual(byID["streak-4"]?.form, byID["streak-26"]?.form)
+        // 四枚泳姿专项同一轮廓
+        let strokeForms = Set(
+            ["stroke-freestyle", "stroke-breaststroke", "stroke-backstroke", "stroke-butterfly"]
+                .compactMap { byID[$0]?.form }
+        )
+        XCTAssertEqual(strokeForms, [.diamond])
+    }
+
+    func testMetalTiersAndStrokeGlyphs() {
+        let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
+        // 三个等级递进系列都是铜 → 银 → 金
+        for ids in [
+            ["single-1k", "single-2k", "single-3k"],
+            ["total-10k", "total-50k", "total-100k"],
+            ["streak-4", "streak-12", "streak-26"]
+        ] {
+            XCTAssertEqual(ids.compactMap { byID[$0]?.metal }, [.bronze, .silver, .gold])
+        }
+        // 独立徽章没有金属档
+        for id in ["first-swim", "first-pb", "pb-10", "all-distances", "strokes-all", "open-water-first", "strait-english", "early-bird"] {
+            XCTAssertNil(byID[id]?.metal, id)
+        }
+        // 四式泳姿专项换成手绘动物剪影
+        XCTAssertEqual(byID["stroke-freestyle"]?.emblem, .glyph(.dolphin))
+        XCTAssertEqual(byID["stroke-breaststroke"]?.emblem, .glyph(.frog))
+        XCTAssertEqual(byID["stroke-backstroke"]?.emblem, .glyph(.otter))
+        XCTAssertEqual(byID["stroke-butterfly"]?.emblem, .glyph(.butterfly))
+        XCTAssertNil(AchievementCalculator.monthlyBadge(year: 2026, month: 12).metal)
+    }
+
     func testSectionsGroupCatalogAndOrderEarnedBadges() {
-        // 空数据：五个分组都在（月度只列当前月），全部未获得
+        // 空数据：六个分组都在（月度只列当前月），全部未获得
         let emptySections = AchievementCalculator.sections(for: [], now: date(2026, 12, 31), calendar: calendar)
-        XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .streak, .special, .monthly])
-        XCTAssertEqual(emptySections.map { $0.statuses.count }, [7, 4, 3, 3, 1])
+        XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .stroke, .streak, .special, .monthly])
+        XCTAssertEqual(emptySections.map { $0.statuses.count }, [7, 3, 5, 3, 3, 1])
         XCTAssertTrue(AchievementCalculator.earnedBadges(in: emptySections).isEmpty)
 
         let workouts = [
