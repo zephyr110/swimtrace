@@ -136,13 +136,11 @@ struct BadgeMedalView: View {
                 .lineLimit(1)
                 .padding(.horizontal, size * 0.16)
         case .glyph(let glyph):
-            // 手绘动物剪影：even-odd 填充让嵌套的圆变成挖空（眼睛、翅斑）
-            GlyphShape(glyph: glyph)
-                .fill(
-                    isEarned ? Color.white : Color.white.opacity(0.42),
-                    style: FillStyle(eoFill: true)
-                )
-                .frame(width: size * glyph.emblemSize, height: size * glyph.emblemSize)
+            // emoji 自带颜色，未获得时去色变灰
+            Text(glyph.emoji)
+                .font(.system(size: size * glyph.emblemSize))
+                .saturation(isEarned ? 1 : 0)
+                .opacity(isEarned ? 1 : 0.45)
         }
     }
 
@@ -157,6 +155,27 @@ struct BadgeMedalView: View {
 }
 
 // MARK: - 金属着色
+
+private extension BadgeGlyph {
+    /// emoji 字号占奖牌边长的比例（构图宽窄不同，单独标定）
+    var emblemSize: CGFloat {
+        switch self {
+        case .dolphin: 0.58
+        case .butterfly: 0.58
+        case .frog: 0.50
+        case .otter: 0.54
+        case .drop: 0.42
+        case .bolt: 0.42
+        case .crown: 0.46
+        case .check: 0.42
+        case .star: 0.44
+        case .flame: 0.42
+        case .splash: 0.48
+        case .waves: 0.46
+        case .sunrise: 0.48
+        }
+    }
+}
 
 /// 一枚奖牌的金属明暗：高光 / 本色 / 暗部 + 光晕
 private struct MedalShading {

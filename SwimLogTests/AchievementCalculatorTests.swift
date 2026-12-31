@@ -294,12 +294,38 @@ final class AchievementCalculatorTests: XCTestCase {
         for id in ["first-swim", "first-pb", "pb-10", "all-distances", "strokes-all", "open-water-first", "strait-english", "early-bird"] {
             XCTAssertNil(byID[id]?.metal, id)
         }
-        // 四式泳姿专项换成手绘动物剪影
+        // 四式泳姿专项用 emoji 徽标
         XCTAssertEqual(byID["stroke-freestyle"]?.emblem, .glyph(.dolphin))
         XCTAssertEqual(byID["stroke-breaststroke"]?.emblem, .glyph(.frog))
         XCTAssertEqual(byID["stroke-backstroke"]?.emblem, .glyph(.otter))
         XCTAssertEqual(byID["stroke-butterfly"]?.emblem, .glyph(.butterfly))
         XCTAssertNil(AchievementCalculator.monthlyBadge(year: 2026, month: 12).metal)
+    }
+
+    func testAllBadgesUseEmojiGlyphs() {
+        let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
+        let expected: [String: BadgeGlyph] = [
+            "first-swim": .drop,
+            "first-pb": .bolt,
+            "pb-10": .crown,
+            "all-distances": .check,
+            "strokes-all": .star,
+            "streak-4": .flame,
+            "streak-12": .flame,
+            "streak-26": .flame,
+            "open-water-first": .splash,
+            "strait-english": .waves,
+            "early-bird": .sunrise
+        ]
+        for (id, glyph) in expected {
+            XCTAssertEqual(byID[id]?.emblem, .glyph(glyph), id)
+        }
+        // 目录里不再有 SF Symbol 徽标（月度是 .text，不在 catalog 里）
+        for badge in AchievementCalculator.catalog {
+            if case .symbol = badge.emblem {
+                XCTFail("\(badge.id) 仍是 symbol")
+            }
+        }
     }
 
     func testSectionsGroupCatalogAndOrderEarnedBadges() {
