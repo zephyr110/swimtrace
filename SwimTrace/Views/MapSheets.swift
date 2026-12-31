@@ -209,8 +209,7 @@ struct StraitMapSheet: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(item.crossing.countText)
-                    .font(.system(size: 34, weight: .heavy))
-                    .monospacedDigit()
+                    .font(.metric(34))
                     .foregroundStyle(Theme.accent)
                 Text("次")
                     .font(.headline.weight(.bold))
@@ -326,8 +325,7 @@ struct RouteMapSharePoster: View {
                     .foregroundStyle(.white.opacity(0.78))
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(title)
-                        .font(.system(size: 40, weight: .heavy))
-                        .monospacedDigit()
+                        .font(.metric(40))
                     if let unit {
                         Text(unit)
                             .font(.title3.weight(.bold))

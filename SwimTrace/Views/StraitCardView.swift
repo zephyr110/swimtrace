@@ -1,22 +1,37 @@
 import SwiftUI
 import MapKit
+import UIKit
 
 /// 某一周期的横渡换算（横渡卡的数据单位）
 struct PeriodCrossing: Identifiable {
     let period: GoalPeriod
     let meters: Int
     let crossing: StraitCrossing
+    /// 该周期的里程目标（0 = 未设目标，卡上不出进度条）
+    var goalMeters: Int = 0
 
     var id: String { period.id }
+
+    /// 对目标的完成比例，超额可大于 1
+    var goalRatio: Double {
+        goalMeters > 0 ? Double(meters) / Double(goalMeters) : 0
+    }
 }
 
-/// 摘要页「横渡海峡」卡：夜海地图做底，大号里程 + 「相当于横渡 XX N 次」
+/// 摘要页“横渡海峡”卡：暗灰无标注海图打底，高亮大号里程 + “相当于横渡 XX N 次”+ 底部目标进度条
 struct StraitCardView: View {
     /// 有横渡换算的周期，按周、月、年排序
     let crossings: [PeriodCrossing]
-    @State private var selection: GoalPeriod = DebugLaunch.straitPeriod ?? .year
+    @Binding var selection: GoalPeriod
+    /// 分享长图用：预渲染的静态底图（ImageRenderer 画不了 MKMapView），nil 用实时地图
+    var staticBasemap: UIImage? = nil
+    /// 分享长图用：离屏渲染画不了 Menu，周期下拉换成静态标签
+    var forShare: Bool = false
     @State private var expanded: PeriodCrossing?
     @State private var didAutoExpand = false
+
+    /// 卡片高度（分享长图合成静态底图时按同尺寸取景）
+    static let height: CGFloat = 176
 
     /// 选中周期已不在 crossings 里（如跨周后周里程归零）时退回最后一个可用周期
     private var item: PeriodCrossing? {
@@ -45,20 +60,23 @@ struct StraitCardView: View {
         ZStack {
             map(for: item.crossing.strait)
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center) {
-                    periodSwitch(current: item.period)
-                    Spacer(minLength: 8)
-                    ExpandMapButton { expanded = item }
+                HStack(alignment: .center, spacing: 8) {
+                    PeriodMenu(selection: $selection, available: Set(crossings.map(\.period)), isStatic: forShare)
+                    Spacer(minLength: 4)
+                    BasemapCredit()
                 }
-                Spacer(minLength: 0)
                 hero(item)
+                Spacer(minLength: 6)
+                if item.goalMeters > 0 {
+                    goalBar(item)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
-            .padding(.bottom, 14)
+            .padding(.bottom, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .frame(height: 176)
+        .frame(height: Self.height)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
             // 上亮下暗的描边，给卡片一圈玻璃切面感
@@ -76,51 +94,30 @@ struct StraitCardView: View {
         .onTapGesture { expanded = item }
     }
 
-    /// 本周 / 本月 / 今年：纯文字分段（对齐健身 App 的范围选择器）；未达最小海峡宽度的周期置灰不可选
-    private func periodSwitch(current: GoalPeriod) -> some View {
-        HStack(spacing: 16) {
-            ForEach(GoalPeriod.allCases) { period in
-                let available = crossings.contains { $0.period == period }
-                Button {
-                    selection = period
-                } label: {
-                    Text(period.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(period == current ? Color.white : Color.white.opacity(available ? 0.55 : 0.22))
-                        .padding(.vertical, 5)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!available)
-                .accessibilityLabel(available ? period.title : "\(period.title)，未达最小海峡宽度")
-                .accessibilityAddTraits(period == current ? .isSelected : [])
-            }
-        }
-    }
-
-    /// 大号里程数字打头，其下一句「相当于横渡 XX 次」
+    /// 大号高亮里程打头，其下一句“相当于横渡 XX 次”
     private func hero(_ item: PeriodCrossing) -> some View {
         let strait = item.crossing.strait
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(SwimFormat.meters(item.meters))
-                    .font(.system(size: 34, weight: .heavy))
-                    .monospacedDigit()
+                    .font(.metric(36))
                     .foregroundStyle(Theme.accent)
                     .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 Text("米")
-                    .font(.headline.weight(.bold))
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(Theme.accent)
             }
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text("相当于横渡 ")
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(.white.opacity(0.6))
                 Text(strait.name)
                     .foregroundStyle(.white)
                     .fontWeight(.semibold)
                 Text(" \(item.crossing.countText) 次")
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(.white.opacity(0.6))
             }
             .font(.subheadline)
         }
@@ -129,39 +126,53 @@ struct StraitCardView: View {
         .accessibilityLabel("\(item.period.title) \(SwimFormat.meters(item.meters)) 米，相当于横渡\(strait.name) \(item.crossing.countText) 次")
     }
 
+    /// 底部全宽胶囊进度条：按目标完成比例填充（超额封顶），中央“当前/目标 (百分比)”白字粗体
+    private func goalBar(_ item: PeriodCrossing) -> some View {
+        let fraction = min(max(item.goalRatio, 0), 1)
+        let percent = String(format: "%.1f", item.goalRatio * 100)
+        return GeometryReader { geo in
+            ZStack {
+                Capsule(style: .continuous)
+                    .fill(.white.opacity(0.14))
+                Capsule(style: .continuous)
+                    .fill(Theme.accent)
+                    .frame(width: geo.size.width * fraction)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("\(SwimFormat.meters(item.meters))/\(SwimFormat.meters(item.goalMeters)) (\(percent)%)")
+                    .font(.system(size: 17, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    // 白字压亮色填充段时靠一点暗影收边（参考图同样白字压亮黄）
+                    .shadow(color: .black.opacity(0.35), radius: 1.5, y: 0.5)
+                    .contentTransition(.numericText())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 10)
+            }
+        }
+        .frame(height: 32)
+        .animation(.snappy, value: item.id)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("目标 \(SwimFormat.meters(item.goalMeters)) 米，已完成 \(percent)%")
+    }
+
     private func map(for strait: Strait) -> some View {
         GeometryReader { geo in
-            let region = region(for: strait, size: geo.size)
+            let region = Self.region(for: strait, size: geo.size)
             let points = strait.route.map { MapProjection.project($0.coordinate, in: region, size: geo.size) }
             ZStack {
-                // 与公开水域地图同一套标准彩色地图样式
-                Map(initialPosition: .region(region), interactionModes: [])
-                    .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
-                    // initialPosition 只在首次生效，换海峡要重建地图
-                    .id(strait.id)
-                    // 夜海色调 + 轻虚化：地图退成安静底纹，地名标签不再和文字抢视线
-                    .saturation(0.55)
-                    .colorMultiply(Color(red: 0.52, green: 0.60, blue: 0.78))
-                    .blur(radius: 4)
-                Color.black.opacity(0.18)
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.85), location: 0),
-                        .init(color: .black.opacity(0.45), location: 0.35),
-                        .init(color: .clear, location: 0.7),
-                        .init(color: .clear, location: 1)
-                    ],
-                    startPoint: .bottom,
-                    endPoint: .top
-                )
-                LinearGradient(
-                    colors: [.black.opacity(0.45), .clear],
-                    startPoint: .top,
-                    endPoint: UnitPoint(x: 0.5, y: 0.4)
-                )
+                if let staticBasemap {
+                    Image(uiImage: staticBasemap)
+                        .resizable()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                } else {
+                    StraitBasemap(region: region)
+                        // 换海峡要重建地图（region 只在首次布局时生效）
+                        .id(strait.id)
+                }
                 RouteGlow(points: points, endpoint: .dots, lineWidth: 2)
             }
-            // 地图四角的标签与「法律信息 / 高德地图」角标随放大溢出裁剪区
+            // 地图比卡片放大一圈：MKMapView 的“法律信息”角标随放大溢出裁剪区
             .scaleEffect(Self.overscale)
             .compositingGroup()
         }
@@ -169,11 +180,11 @@ struct StraitCardView: View {
         .accessibilityHidden(true)
     }
 
-    /// 地图比卡片放大一圈，让 Map 视图四角的角标（法律信息、高德地图）被裁剪掉
-    private static let overscale: CGFloat = 1.4
+    /// 地图比卡片放大一圈，让 MapKit 四角的“法律信息”角标被裁剪掉
+    static let overscale: CGFloat = 1.4
 
     /// 取景：横渡线包围盒中心落在卡片宽 78% 处（右侧空区中心）、高度居中
-    private func region(for strait: Strait, size: CGSize) -> MKCoordinateRegion {
+    static func region(for strait: Strait, size: CGSize) -> MKCoordinateRegion {
         guard let box = RouteCalculator.boundingBox(of: strait.route), size.width > 0, size.height > 0 else {
             return MKCoordinateRegion(
                 center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
@@ -192,5 +203,68 @@ struct StraitCardView: View {
             ),
             span: MKCoordinateSpan(latitudeDelta: latDelta * Self.overscale, longitudeDelta: lonDelta * Self.overscale)
         )
+    }
+}
+
+/// 底图来源署名（Esri Dark Gray Canvas 的署名要求，贴右上角收成小字）
+private struct BasemapCredit: View {
+    var body: some View {
+        Text("© Esri · © OpenStreetMap")
+            .font(.system(size: 8, weight: .medium))
+            .foregroundStyle(.white.opacity(0.4))
+            .accessibilityHidden(true)
+    }
+}
+
+/// 卡片底图：Esri Dark Gray Canvas 无标注深色瓦片。SwiftUI 的 Map 藏不掉地名标签，改用 MKMapView 换底图
+private struct StraitBasemap: UIViewRepresentable {
+    let region: MKCoordinateRegion
+
+    func makeUIView(context: Context) -> RegionLockedMapView {
+        let map = RegionLockedMapView()
+        map.isScrollEnabled = false
+        map.isZoomEnabled = false
+        map.isRotateEnabled = false
+        map.isPitchEnabled = false
+        // 瓦片加载前先铺一层水色，避免闪出地图默认底色
+        map.backgroundColor = UIColor(red: 35 / 255, green: 34 / 255, blue: 39 / 255, alpha: 1)
+        // 底图自带的地名在瓦片滤镜里擦掉（LabelFreeTileOverlay）；tileSize 别改小，按 64pt 渲染会拼出网格缺块
+        let tiles = LabelFreeTileOverlay(
+            urlTemplate: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+        )
+        tiles.canReplaceMapContent = true
+        tiles.maximumZ = 16
+        map.addOverlay(tiles, level: .aboveLabels)
+        map.delegate = context.coordinator
+        map.desiredRegion = region
+        return map
+    }
+
+    func updateUIView(_ map: RegionLockedMapView, context: Context) {
+        map.desiredRegion = region
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, MKMapViewDelegate {
+        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let tiles = overlay as? MKTileOverlay {
+                return MKTileOverlayRenderer(tileOverlay: tiles)
+            }
+            return MKOverlayRenderer(overlay: overlay)
+        }
+    }
+}
+
+/// MKMapView 创建时 bounds 还是零，等布局拿到尺寸再 setRegion；尺寸变了按同一 region 重新取景
+private final class RegionLockedMapView: MKMapView {
+    var desiredRegion: MKCoordinateRegion?
+    private var appliedSize: CGSize = .zero
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let desiredRegion, bounds.width > 0, bounds.height > 0, bounds.size != appliedSize else { return }
+        appliedSize = bounds.size
+        setRegion(desiredRegion, animated: false)
     }
 }

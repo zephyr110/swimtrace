@@ -9,4 +9,5 @@ struct WorkoutSnapshot: Identifiable, Hashable {
     var splits: [SwimSplit]
     var isOpenWater: Bool = false
     var stroke: SwimStroke = .unknown
+    var activeEnergyKcal: Int? = nil
 }

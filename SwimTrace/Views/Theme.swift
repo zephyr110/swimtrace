@@ -1,11 +1,20 @@
 import SwiftUI
 
 /// 对齐健身 App 的配色与卡片语言；App 强制深色，配色按深色底调校。
+/// 表面色写死深色系统的值：动态 UIColor 在 ImageRenderer 离屏渲染里会解析成浅色，分享长图必须固定
 enum Theme {
-    static let background = Color(uiColor: .systemGroupedBackground)
-    static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    static let background = Color(red: 0, green: 0, blue: 0)
+    static let card = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
     /// 卡片描边与格间细线
     static let hairline = Color.white.opacity(0.07)
+
+    /// 进度条底轨、日历空日格等系统填充色（深色值）
+    static let tertiaryFill = Color(red: 118 / 255, green: 118 / 255, blue: 128 / 255).opacity(0.24)
+    static let quaternaryFill = Color(red: 118 / 255, green: 118 / 255, blue: 128 / 255).opacity(0.18)
+    /// 未来日期等弱化文字（深色 tertiaryLabel）
+    static let tertiaryLabel = Color(red: 235 / 255, green: 235 / 255, blue: 245 / 255).opacity(0.3)
+    /// 浮层与图表标注的底色（深色 tertiarySystemBackground）
+    static let tertiaryCard = Color(red: 44 / 255, green: 44 / 255, blue: 46 / 255)
 
     // 活动圆环三色（对齐健身 App）
     static let movePink = Color(red: 0.980, green: 0.067, blue: 0.310)
@@ -41,7 +50,7 @@ enum Theme {
 }
 
 extension Font {
-    /// 等宽数字的大号指标字体
+    /// 大号等宽重体数字的唯一入口（重体数字的单位约取字号一半、加粗）
     static func metric(_ size: CGFloat, weight: Font.Weight = .heavy) -> Font {
         .system(size: size, weight: weight).monospacedDigit()
     }

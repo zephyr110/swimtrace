@@ -31,13 +31,13 @@ struct PBAttempt: Identifiable, Hashable {
     var id: UUID { workoutID }
 }
 
-/// 个人最速：从每次训练的 50 米分段里滚动窗口取「连续覆盖 D 米的最快窗口」。
+/// 个人最速：从每次训练的 50 米分段里滚动窗口取“连续覆盖 D 米的最快窗口”。
 enum PersonalBestCalculator {
     /// 对齐奥运会 / 铁三常见项目里程
     static let distances: [Int] = [50, 100, 200, 400, 800, 1000, 1500, 2000, 3000, 3800]
 
     /// 单次训练在某个距离上的最好成绩（best effort）。
-    /// - 有分段：滚动窗口找「累计距离 ≥ 目标距离」的最快连续窗口
+    /// - 有分段：滚动窗口找“累计距离 ≥ 目标距离”的最快连续窗口
     /// - 无分段：仅当总距离恰好等于目标距离时计入（取总用时）
     static func bestEffort(for distance: Int, in workout: WorkoutSnapshot) -> Double? {
         // 公开水域受水流、波浪影响且无分段，不参与泳池最速

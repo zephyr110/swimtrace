@@ -22,6 +22,7 @@ struct HistoryView: View {
     @State private var monthAnchor: Date = Date()
     @State private var selectedDay: Date = Date()
     @State private var path: [UUID] = DebugLaunch.historyDetailWorkoutID.map { [$0] } ?? []
+    @State private var sharePayload: SharePosterPayload?
 
     @Query(sort: \SwimWorkout.date, order: .reverse) private var workouts: [SwimWorkout]
 
@@ -87,27 +88,28 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(spacing: 16) {
-                    calendarCard
-                    if mode == .month {
-                        daySection
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+                pageContent()
             }
             .background(Theme.background)
             .navigationTitle("历史")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        onAddWorkout(newWorkoutDate())
+                    Menu {
+                        Button {
+                            onAddWorkout(newWorkoutDate())
+                        } label: {
+                            Label("添加训练", systemImage: "plus")
+                        }
+                        Divider()
+                        Button {
+                            prepareShare()
+                        } label: {
+                            Label("分享历史", systemImage: "square.and.arrow.up")
+                        }
                     } label: {
-                        Image(systemName: "plus")
-                            .font(.headline)
+                        Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel("添加训练")
+                    .accessibilityLabel("更多")
                 }
             }
             .navigationDestination(for: UUID.self) { id in
@@ -118,7 +120,29 @@ struct HistoryView: View {
             .onChange(of: mode) { _, newMode in
                 if newMode == .month { selectDay(inMonthOf: monthAnchor) }
             }
+            .sheet(item: $sharePayload) { payload in
+                SharePreviewSheet(image: payload.image, accessibilityLabel: "历史分享预览", isLongImage: true)
+            }
         }
+    }
+
+    /// 整页内容：屏幕滚动区与分享长图共用
+    private func pageContent(forShare: Bool = false) -> some View {
+        VStack(spacing: 16) {
+            calendarCard
+            if mode == .month {
+                daySection(forShare: forShare)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 24)
+    }
+
+    /// 整页长图离屏渲染，成功后弹预览
+    private func prepareShare() {
+        guard let image = PageShareRenderer.render(pageContent(forShare: true)) else { return }
+        sharePayload = SharePosterPayload(image: image)
     }
 
     // MARK: - 日历卡片
@@ -289,7 +313,7 @@ struct HistoryView: View {
     /// 有训练按当年最大单日里程做深浅；空日淡灰，未来日期更淡
     private func dotColor(for day: CalendarDay, isFuture: Bool) -> Color {
         guard day.distanceMeters > 0 else {
-            return Color(uiColor: isFuture ? .quaternarySystemFill : .tertiarySystemFill)
+            return isFuture ? Theme.quaternaryFill : Theme.tertiaryFill
         }
         let ratio = sqrt(Double(day.distanceMeters) / Double(yearMaxDayDistance))
         return Theme.accent.opacity(0.35 + 0.65 * ratio)
@@ -313,7 +337,7 @@ struct HistoryView: View {
                 Text("\(day.dayNumber)")
                     .font(.system(size: 16, weight: (isToday || isSelected) ? .bold : .regular))
                     .monospacedDigit()
-                    .foregroundStyle(isToday ? Theme.accent : (isFuture ? Color(uiColor: .tertiaryLabel) : .primary))
+                    .foregroundStyle(isToday ? Theme.accent : (isFuture ? Theme.tertiaryLabel : .primary))
                     .frame(width: 28, height: 28)
                     .background(
                         Circle()
@@ -389,7 +413,7 @@ struct HistoryView: View {
 
     // MARK: - 选中日
 
-    private var daySection: some View {
+    private func daySection(forShare: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(SwimFormat.monthDay(selectedDay)) \(SwimFormat.weekday(selectedDay))")
@@ -426,10 +450,15 @@ struct HistoryView: View {
             } else {
                 VStack(spacing: 8) {
                     ForEach(selectedWorkouts) { workout in
-                        NavigationLink(value: workout.id) {
+                        // 离屏渲染没有 NavigationStack，NavigationLink 会把内容画成禁用的发暗态
+                        if forShare {
                             WorkoutRow(workout: workout, showsDate: false)
+                        } else {
+                            NavigationLink(value: workout.id) {
+                                WorkoutRow(workout: workout, showsDate: false)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }

@@ -161,7 +161,7 @@ struct WorkoutFormView: View {
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
                                     .background(
-                                        selected ? Theme.accent.opacity(0.28) : Color(uiColor: .tertiarySystemFill),
+                                        selected ? Theme.accent.opacity(0.28) : Theme.tertiaryFill,
                                         in: Capsule()
                                     )
                                     .foregroundStyle(selected ? Theme.accent : .primary)

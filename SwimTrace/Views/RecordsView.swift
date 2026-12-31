@@ -6,6 +6,7 @@ struct RecordsView: View {
     @State private var path: [Int] = DebugLaunch.recordDetailDistance.map { [$0] } ?? []
     @State private var showAchievements: Bool = DebugLaunch.opensAchievements
     @State private var selectedBadge: BadgeStatus?
+    @State private var sharePayload: SharePosterPayload?
 
     private var bests: [Int: PersonalBest] {
         let list = PersonalBestCalculator.personalBests(from: workouts.map(\.snapshot))
@@ -15,16 +16,20 @@ struct RecordsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(spacing: 16) {
-                    achievementsCard
-                    personalBestCard
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+                pageContent()
             }
             .background(Theme.background)
             .navigationTitle("纪录")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        prepareShare()
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("分享纪录")
+                }
+            }
             .navigationDestination(for: Int.self) { distance in
                 RecordDetailView(distance: distance)
             }
@@ -34,7 +39,27 @@ struct RecordsView: View {
             .sheet(item: $selectedBadge) { status in
                 BadgeDetailSheet(status: status)
             }
+            .sheet(item: $sharePayload) { payload in
+                SharePreviewSheet(image: payload.image, accessibilityLabel: "纪录分享预览", isLongImage: true)
+            }
         }
+    }
+
+    /// 整页内容：屏幕滚动区与分享长图共用
+    private func pageContent(forShare: Bool = false) -> some View {
+        VStack(spacing: 16) {
+            achievementsCard
+            personalBestCard(forShare: forShare)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 24)
+    }
+
+    /// 整页长图离屏渲染，成功后弹预览
+    private func prepareShare() {
+        guard let image = PageShareRenderer.render(pageContent(forShare: true)) else { return }
+        sharePayload = SharePosterPayload(image: image)
     }
 
     /// 成就入口：最近获得的几枚徽章 + 全部入口
@@ -63,7 +88,7 @@ struct RecordsView: View {
             if earned.isEmpty {
                 HStack(spacing: 12) {
                     BadgeMedalView(badge: AchievementCalculator.catalog[0], size: 44, isEarned: false)
-                    Text("完成第一次训练即可解锁「初次下水」")
+                    Text("完成第一次训练即可解锁“初次下水”")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 0)
@@ -77,8 +102,8 @@ struct RecordsView: View {
                             VStack(spacing: 6) {
                                 BadgeMedalView(badge: status.badge, size: 58)
                                 Text(status.badge.name)
-                                    .font(.caption2.weight(.medium))
-                                    .foregroundStyle(.secondary)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.primary)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                             }
@@ -93,7 +118,7 @@ struct RecordsView: View {
         .cardStyle()
     }
 
-    private var personalBestCard: some View {
+    private func personalBestCard(forShare: Bool) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(PersonalBestCalculator.distances.enumerated()), id: \.element) { index, distance in
                 if index > 0 {
@@ -102,10 +127,15 @@ struct RecordsView: View {
                         .frame(height: 0.5)
                         .padding(.horizontal, 16)
                 }
-                NavigationLink(value: distance) {
+                // 离屏渲染没有 NavigationStack，NavigationLink 会把内容画成禁用的发暗态
+                if forShare {
                     PBRow(distance: distance, best: bests[distance])
+                } else {
+                    NavigationLink(value: distance) {
+                        PBRow(distance: distance, best: bests[distance])
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
         .cardSurface()
@@ -121,7 +151,7 @@ private struct PBRow: View {
             MetricValue(
                 value: "\(distance)",
                 unit: "米",
-                font: .system(size: 20, weight: .heavy),
+                font: .metric(20),
                 unitFont: .caption.weight(.semibold)
             )
             .frame(width: 84, alignment: .leading)
@@ -129,8 +159,7 @@ private struct PBRow: View {
             VStack(alignment: .trailing, spacing: 2) {
                 if let best {
                     Text(SwimFormat.raceTime(best.timeSeconds))
-                        .font(.system(size: 20, weight: .heavy))
-                        .monospacedDigit()
+                        .font(.metric(20))
                     Text("\(SwimFormat.monthDay(best.date)) · \(SwimFormat.pace(best.pacePer100))/100米")
                         .font(.caption2)
                         .monospacedDigit()

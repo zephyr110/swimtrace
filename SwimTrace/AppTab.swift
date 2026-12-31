@@ -43,6 +43,11 @@ enum DebugLaunch {
         value(after: "-crossingPeriod").flatMap(GoalPeriod.init(rawValue:))
     }
 
+    /// 摘要页耗能评级卡初始选中的周期（默认本周）
+    static var energyPeriod: GoalPeriod? {
+        value(after: "-energyPeriod").flatMap(GoalPeriod.init(rawValue:))
+    }
+
     static var historyShowsYear: Bool {
         ProcessInfo.processInfo.arguments.contains("-historyYear")
     }

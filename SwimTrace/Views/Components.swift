@@ -4,7 +4,7 @@ import UIKit
 // MARK: - 键盘
 
 extension View {
-    /// 数字键盘没有回车键，在键盘上方加一个「完成」收起键盘
+    /// 数字键盘没有回车键，在键盘上方加一个“完成”收起键盘
     func keyboardDoneToolbar() -> some View {
         toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -116,6 +116,8 @@ struct StatGrid: View {
     var metrics: [StatMetric]
     /// 不垫卡片底，直接铺在页面黑底上（训练详情的指标表就这么排）
     var flat: Bool = false
+    /// 卡片底部的一行说明（如较上周对比），跟着卡走
+    var footer: String? = nil
 
     /// 每行都补齐到 columns 格，末尾不足时留空位，保证列宽一致
     private var rows: [[StatMetric?]] {
@@ -133,7 +135,10 @@ struct StatGrid: View {
         if flat {
             grid
         } else {
-            grid.cardSurface()
+            // 单元格纵向 12 + 首末行补 4 = 上下 16，与 cardStyle 的 16 内边距对齐
+            grid
+                .padding(.vertical, 4)
+                .cardSurface()
         }
     }
 
@@ -171,9 +176,23 @@ struct StatGrid: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         // flat 时铺满全宽，内缩取 20 与健身 App 的指标表对齐
                         .padding(.horizontal, flat ? 20 : 16)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, flat ? 8 : 12)
                     }
                 }
+            }
+            if let footer {
+                Rectangle()
+                    .fill(lineColor)
+                    .frame(height: 0.5)
+                    .padding(.horizontal, flat ? 20 : 0)
+                Text(footer)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, flat ? 20 : 16)
+                    .padding(.top, 10)
+                    .padding(.bottom, flat ? 8 : 12)
             }
         }
     }
@@ -214,6 +233,54 @@ struct PillSwitch<Option: Hashable>: View {
         .padding(3)
         .background(Color.white.opacity(0.06), in: Capsule())
         .animation(.snappy(duration: 0.2), value: selection)
+    }
+}
+
+// MARK: - 周期下拉
+
+/// 卡片左上角的周期下拉：显示当前周期，点开在 本周 / 本月 / 今年 间切换；没有数据的周期置灰不可选
+struct PeriodMenu: View {
+    @Binding var selection: GoalPeriod
+    /// 可选的周期，其余置灰
+    let available: Set<GoalPeriod>
+    /// 分享长图用：ImageRenderer 画不了 Menu（会画成禁止符号），只画静态标签
+    var isStatic: Bool = false
+
+    var body: some View {
+        if isStatic {
+            label
+                .accessibilityHidden(true)
+        } else {
+            Menu {
+                ForEach(GoalPeriod.allCases) { period in
+                    Button {
+                        selection = period
+                    } label: {
+                        if period == selection {
+                            Label(period.title, systemImage: "checkmark")
+                        } else {
+                            Text(period.title)
+                        }
+                    }
+                    .disabled(!available.contains(period))
+                }
+            } label: {
+                label
+            }
+            .accessibilityLabel("切换周期，当前\(selection.title)")
+        }
+    }
+
+    private var label: some View {
+        HStack(spacing: 3) {
+            Text(selection.title)
+            Image(systemName: "chevron.down")
+                .font(.system(size: 10, weight: .bold))
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.white.opacity(0.85))
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 }
 

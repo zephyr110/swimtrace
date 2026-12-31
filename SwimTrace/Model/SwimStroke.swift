@@ -21,6 +21,6 @@ enum SwimStroke: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    /// 录入表单里可选的泳姿（不含「未知」，它只会来自健康导入）
+    /// 录入表单里可选的泳姿（不含“未知”，它只会来自健康导入）
     static let pickerCases: [SwimStroke] = [.freestyle, .breaststroke, .backstroke, .butterfly, .medley]
 }

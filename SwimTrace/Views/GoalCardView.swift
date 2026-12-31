@@ -5,6 +5,8 @@ struct GoalCardView: View {
     var week: GoalProgress
     var month: GoalProgress
     var year: GoalProgress
+    /// 分享长图离屏渲染时关掉入场动画（ImageRenderer 不触发 onAppear，环会停在 0）
+    var animated: Bool = true
     var onSetGoal: () -> Void
 
     private var hasAnyGoal: Bool { week.isSet || month.isSet || year.isSet }
@@ -12,9 +14,9 @@ struct GoalCardView: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack(alignment: .top, spacing: 4) {
-                GoalGaugeColumn(progress: week, color: Theme.weekColor)
-                GoalGaugeColumn(progress: month, color: Theme.monthColor)
-                GoalGaugeColumn(progress: year, color: Theme.yearColor)
+                GoalGaugeColumn(progress: week, color: Theme.weekColor, animated: animated)
+                GoalGaugeColumn(progress: month, color: Theme.monthColor, animated: animated)
+                GoalGaugeColumn(progress: year, color: Theme.yearColor, animated: animated)
             }
             if !hasAnyGoal {
                 Button(action: onSetGoal) {
@@ -27,9 +29,7 @@ struct GoalCardView: View {
                 .foregroundStyle(Theme.accent)
             }
         }
-        .padding(.top, 18)
-        .padding(.bottom, 16)
-        .padding(.horizontal, 12)
+        .padding(16)
         .frame(maxWidth: .infinity)
         .cardSurface()
     }
@@ -39,6 +39,7 @@ struct GoalCardView: View {
 private struct GoalGaugeColumn: View {
     var progress: GoalProgress
     var color: Color
+    var animated: Bool = true
 
     /// 达成率整数百分比；超过 999% 截断，避免撑出环心
     private var percent: Int { min(999, Int((progress.ratio * 100).rounded())) }
@@ -48,7 +49,7 @@ private struct GoalGaugeColumn: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                GoalGauge(fraction: progress.fraction, color: color)
+                GoalGauge(fraction: progress.fraction, color: color, animated: animated)
                 center
             }
 
@@ -89,8 +90,7 @@ private struct GoalGaugeColumn: View {
             VStack(spacing: 0) {
                 (
                     Text("\(percent)")
-                        .font(.system(size: 24, weight: .heavy))
-                        .monospacedDigit()
+                        .font(.metric(24))
                     + Text("%")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.secondary)
@@ -135,12 +135,20 @@ private struct GoalGaugeColumn: View {
 private struct GoalGauge: View {
     var fraction: Double
     var color: Color
+    var animated: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown: Double = 0
+    @State private var shown: Double
 
     private static let size: CGFloat = 88
     private static let lineWidth: CGFloat = 10
+
+    init(fraction: Double, color: Color, animated: Bool = true) {
+        self.fraction = fraction
+        self.color = color
+        self.animated = animated
+        _shown = State(initialValue: animated ? 0 : fraction)
+    }
 
     var body: some View {
         ZStack {
@@ -158,6 +166,7 @@ private struct GoalGauge: View {
         }
         .frame(width: Self.size, height: Self.size)
         .onAppear {
+            guard animated else { return }
             if reduceMotion {
                 shown = fraction
             } else {

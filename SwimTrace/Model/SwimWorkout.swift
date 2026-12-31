@@ -16,7 +16,7 @@ final class SwimWorkout {
     var durationSeconds: Double = 0
     var poolLengthMeters: Int = 50
     var strokeRaw: String = SwimStroke.freestyle.rawValue
-    /// 每 50 米分段（可空：无分段的训练只参与「整次恰好等于 D」的最速候选）
+    /// 每 50 米分段（可空：无分段的训练只参与“整次恰好等于 D”的最速候选）
     var splits: [SwimSplit] = []
     /// 公开水域：没有泳池长度与分段，可带 GPS 轨迹
     var isOpenWater: Bool = false
@@ -88,7 +88,8 @@ final class SwimWorkout {
             durationSeconds: durationSeconds,
             splits: splits,
             isOpenWater: isOpenWater,
-            stroke: stroke
+            stroke: stroke,
+            activeEnergyKcal: activeEnergyKcal
         )
     }
 }

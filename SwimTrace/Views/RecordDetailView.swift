@@ -177,6 +177,7 @@ struct RecordDetailView: View {
                             // 短距离成绩不足 1 分钟，整秒刻度会读成 "0:20" 丢掉百分秒
                             Text(distance <= 100 ? SwimFormat.raceTime(v) : SwimFormat.pace(v))
                                 .font(.caption2)
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -188,6 +189,7 @@ struct RecordDetailView: View {
                         if let date = value.as(Date.self) {
                             Text(SwimFormat.shortMonthDay(date))
                                 .font(.caption2)
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
                     }

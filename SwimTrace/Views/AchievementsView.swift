@@ -30,9 +30,7 @@ struct AchievementsView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 16)
-                        .cardSurface(cornerRadius: 22)
+                        .cardStyle()
                     }
                 }
             }
@@ -72,8 +70,7 @@ struct AchievementsView: View {
                     .stroke(Theme.accent, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text("\(Int((fraction * 100).rounded()))%")
-                    .font(.system(size: 15, weight: .heavy))
-                    .monospacedDigit()
+                    .font(.metric(15))
             }
             .frame(width: 58, height: 58)
             VStack(alignment: .leading, spacing: 3) {
@@ -190,7 +187,7 @@ struct BadgeDetailSheet: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(Color(uiColor: .tertiarySystemFill))
+                            .fill(Theme.tertiaryFill)
                         Capsule()
                             .fill(Theme.accent)
                             .frame(width: progress > 0 ? max(6, geo.size.width * progress) : 0)

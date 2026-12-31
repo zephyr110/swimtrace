@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 使用条款 / 隐私政策（纯本地文本，设置页「关于」进入）
+/// 使用条款 / 隐私政策（纯本地文本，设置页“关于”进入）
 enum LegalDocument: String, Hashable, Identifiable {
     case terms
     case privacy
@@ -47,7 +47,7 @@ enum LegalDocument: String, Hashable, Identifiable {
             "请勿利用本 App 从事违反法律法规或侵害他人权益的行为。"
         ]),
         Section(heading: "免责", paragraphs: [
-            "本 App 按「现状」提供。在法律允许的范围内，我们不对因使用或无法使用本 App 造成的间接损失承担责任，请自行定期备份重要数据。"
+            "本 App 按“现状”提供。在法律允许的范围内，我们不对因使用或无法使用本 App 造成的间接损失承担责任，请自行定期备份重要数据。"
         ]),
         Section(heading: "条款变更", paragraphs: [
             "本条款可能随功能更新而调整，更新后将在 App 内公布；继续使用即视为接受更新后的条款。"
@@ -64,15 +64,15 @@ enum LegalDocument: String, Hashable, Identifiable {
             "开启 iCloud 后，数据经 Apple CloudKit 同步至你的私人 iCloud 数据库，开发者无法读取。"
         ]),
         Section(heading: "Apple 健康", paragraphs: [
-            "仅在你点击「从 Apple 健康导入」并授权后，读取游泳训练记录（体能训练、游泳距离、划水次数、心率、动态千卡、水温）。",
+            "仅在你点击“从 Apple 健康导入”并授权后，读取游泳训练记录（体能训练、游泳距离、划水次数、心率、动态千卡、水温）。",
             "只读不写，不会用于广告，也不会提供给任何第三方。"
         ]),
         Section(heading: "位置", paragraphs: [
-            "仅在你使用「公开水域记录」时申请定位权限，用于绘制 GPS 轨迹与计算距离（包括锁屏后台记录），轨迹保存在本机或你的 iCloud。",
+            "仅在你使用“公开水域记录”时申请定位权限，用于绘制 GPS 轨迹与计算距离（包括锁屏后台记录），轨迹保存在本机或你的 iCloud。",
             "保存公开水域记录后，App 会把轨迹中位点的经纬度与时间发送给第三方天气服务 Open-Meteo（api.open-meteo.com、marine-api.open-meteo.com），用于获取当时当地气温与海表温度；该请求不包含任何身份信息。"
         ]),
         Section(heading: "你的选择", paragraphs: [
-            "你可以随时在系统「设置」中撤销健康、定位与 iCloud 权限。",
+            "你可以随时在系统“设置”中撤销健康、定位与 iCloud 权限。",
             "删除 App 会移除本机数据；iCloud 中的数据可在 iCloud 设置中管理。"
         ]),
         Section(heading: "联系我们", paragraphs: [
@@ -99,7 +99,7 @@ struct LegalDocumentView: View {
                 ForEach(document.sections) { section in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(section.heading)
-                            .font(.headline.weight(.bold))
+                            .font(.title3.weight(.bold))
                         ForEach(section.paragraphs, id: \.self) { paragraph in
                             Text(paragraph)
                                 .font(.subheadline)

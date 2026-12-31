@@ -87,7 +87,7 @@ struct WorkoutSharePoster: View {
                 Text(SwimFormat.meters(workout.distanceMeters))
                     .font(.metric(44))
                 Text("米")
-                    .font(.title2.weight(.semibold))
+                    .font(.title2.weight(.bold))
                     .foregroundStyle(.secondary)
             }
             Text("\(SwimFormat.fullDate(workout.date)) \(SwimFormat.weekday(workout.date))")
@@ -185,7 +185,7 @@ struct WorkoutSharePoster: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("每 50 米分段")
-                    .font(.headline.weight(.bold))
+                    .font(.title3.weight(.bold))
                 Spacer()
                 if let average = averageSplitSeconds, workout.splits.count > 1 {
                     Text("平均 \(SwimFormat.pace(average))")
@@ -237,26 +237,39 @@ struct SharePosterPayload: Identifiable {
 /// 分享前先展示海报原图，确认后进系统分享面板
 struct SharePreviewSheet: View {
     let image: UIImage
-    /// 读屏文案：海报是训练分享图还是地图分享图
+    /// 读屏文案：海报是训练分享图、地图分享图还是整页长图
     var accessibilityLabel: String = "训练分享海报预览"
+    /// 整页长图：预览放进滚动视图，按屏宽铺满上下滚动看全
+    var isLongImage: Bool = false
 
     @Environment(\.dismiss) private var dismiss
     @State private var showActivity = false
 
+    private var poster: some View {
+        Image(uiImage: image)
+            .resizable()
+            .scaledToFit()
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
+            .padding(.horizontal, 32)
+            .accessibilityLabel(accessibilityLabel)
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 18) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                if isLongImage {
+                    ScrollView {
+                        poster
+                            .padding(.vertical, 8)
                     }
-                    .shadow(color: .black.opacity(0.5), radius: 20, y: 10)
-                    .padding(.horizontal, 32)
-                    .accessibilityLabel(accessibilityLabel)
+                } else {
+                    poster
+                }
                 Button {
                     showActivity = true
                 } label: {

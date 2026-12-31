@@ -1,10 +1,14 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct SummaryView: View {
     var onAddWorkout: () -> Void
     @State private var showSettings: Bool = DebugLaunch.opensSettings
     @State private var showOpenWaterRecord: Bool = DebugLaunch.opensOpenWaterRecorder
+    @State private var straitPeriod: GoalPeriod = DebugLaunch.straitPeriod ?? .year
+    @State private var energyPeriod: GoalPeriod = DebugLaunch.energyPeriod ?? .week
+    @State private var sharePayload: SharePosterPayload?
 
     @Query(sort: \SwimWorkout.date, order: .reverse) private var workouts: [SwimWorkout]
     @Query private var goalsList: [SwimGoals]
@@ -72,15 +76,7 @@ struct SummaryView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    goalCard
-                    crossingSection
-                    weekSection
-                    recentSection
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+                pageContent()
             }
             .background(Theme.background)
             .navigationTitle("摘要")
@@ -105,11 +101,16 @@ struct SummaryView: View {
                         } label: {
                             Label("记录公开水域", systemImage: "figure.open.water.swim")
                         }
+                        Divider()
+                        Button {
+                            prepareShare()
+                        } label: {
+                            Label("分享摘要", systemImage: "square.and.arrow.up")
+                        }
                     } label: {
-                        Image(systemName: "plus")
-                            .font(.headline)
+                        Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel("添加")
+                    .accessibilityLabel("更多")
                 }
             }
             .navigationDestination(for: UUID.self) { id in
@@ -123,33 +124,79 @@ struct SummaryView: View {
             .fullScreenCover(isPresented: $showOpenWaterRecord) {
                 OpenWaterRecordView()
             }
+            .sheet(item: $sharePayload) { payload in
+                SharePreviewSheet(image: payload.image, accessibilityLabel: "摘要分享预览", isLongImage: true)
+            }
         }
     }
 
-    private var goalCard: some View {
-        GoalCardView(week: weekProgress, month: monthProgress, year: yearProgress) {
-            showSettings = true
+    /// 整页内容：屏幕滚动区与分享长图共用；分享时长图关掉环形入场动画、横渡卡换成静态底图、Menu 换静态标签
+    private func pageContent(animatedRings: Bool = true, straitBasemap: UIImage? = nil, forShare: Bool = false) -> some View {
+        VStack(spacing: 16) {
+            GoalCardView(week: weekProgress, month: monthProgress, year: yearProgress, animated: animatedRings) {
+                showSettings = true
+            }
+            crossingSection(basemap: straitBasemap, forShare: forShare)
+            energySection(forShare: forShare)
+            weekSection
+            recentSection(forShare: forShare)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 24)
+    }
+
+    /// 整页长图分享：先按卡片同一取景拼好横渡卡的静态底图，再离屏渲染整页
+    private func prepareShare() {
+        let cards = periodCrossings
+        let selected = cards.first { $0.period == straitPeriod } ?? cards.last
+        Task { @MainActor in
+            var basemap: UIImage?
+            if let selected {
+                let size = CGSize(width: PageShareRenderer.screenWidth - 32, height: StraitCardView.height)
+                let region = StraitCardView.region(for: selected.crossing.strait, size: size)
+                basemap = await StraitBasemapSnapshot.render(region: region, size: size)
+            }
+            guard let image = PageShareRenderer.render(
+                pageContent(animatedRings: false, straitBasemap: basemap, forShare: true)
+            ) else { return }
+            sharePayload = SharePosterPayload(image: image)
         }
     }
 
     /// 横渡海峡卡：周 / 月 / 年换算在同一张卡上切换（无可用周期不显示）
     @ViewBuilder
-    private var crossingSection: some View {
+    private func crossingSection(basemap: UIImage?, forShare: Bool) -> some View {
         let cards = periodCrossings
         if !cards.isEmpty {
-            StraitCardView(crossings: cards)
+            StraitCardView(crossings: cards, selection: $straitPeriod, staticBasemap: basemap, forShare: forShare)
         }
     }
 
     private var periodCrossings: [PeriodCrossing] {
-        let pairs: [(GoalPeriod, Int)] = [
-            (.week, weekProgress.currentMeters),
-            (.month, monthProgress.currentMeters),
-            (.year, yearProgress.currentMeters)
-        ]
-        return pairs.compactMap { period, meters in
-            guard let crossing = StraitCatalog.crossing(for: meters) else { return nil }
-            return PeriodCrossing(period: period, meters: meters, crossing: crossing)
+        [weekProgress, monthProgress, yearProgress].compactMap { progress in
+            guard let crossing = StraitCatalog.crossing(for: progress.currentMeters) else { return nil }
+            return PeriodCrossing(
+                period: progress.period,
+                meters: progress.currentMeters,
+                crossing: crossing,
+                goalMeters: progress.goalMeters
+            )
+        }
+    }
+
+    /// 耗能评级卡：按周 / 月 / 年的日均动态千卡评档（一条千卡数据都没有就不显示）
+    @ViewBuilder
+    private func energySection(forShare: Bool) -> some View {
+        let ratings = energyRatings
+        if !ratings.isEmpty {
+            EnergyRatingCardView(ratings: ratings, selection: $energyPeriod, forShare: forShare)
+        }
+    }
+
+    private var energyRatings: [EnergyRating.Snapshot] {
+        GoalPeriod.allCases.compactMap { period in
+            EnergyRating.snapshot(for: period, workouts: snapshots)
         }
     }
 
@@ -158,39 +205,35 @@ struct SummaryView: View {
             Text("本周概览")
                 .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
-            StatGrid(metrics: [
-                StatMetric(
-                    title: "里程",
-                    value: SwimFormat.meters(weekSummary.distanceMeters),
-                    unit: "米",
-                    color: Theme.metricDistance
-                ),
-                StatMetric(title: "训练次数", value: "\(weekSummary.count)", unit: "次"),
-                StatMetric(
-                    title: "训练时长",
-                    value: weekSummary.durationSeconds > 0 ? SwimFormat.durationLong(weekSummary.durationSeconds) : "—",
-                    color: Theme.metricTime
-                ),
-                StatMetric(
-                    title: "平均配速",
-                    value: weekSummary.avgPacePer100.map { SwimFormat.pace($0) } ?? "—",
-                    unit: weekSummary.avgPacePer100 == nil ? nil : "/100米",
-                    color: Theme.metricPace
-                ),
-                StatMetric(title: "训练天数", value: "\(weekActiveDays)", unit: "天"),
-                StatMetric(title: "连续训练", value: "\(streakWeeks)", unit: "周", color: Theme.exerciseGreen)
-            ])
-            if let comparison = weekComparisonText {
-                Text(comparison)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .padding(.horizontal, 4)
-            }
+            StatGrid(
+                metrics: [
+                    StatMetric(
+                        title: "里程",
+                        value: SwimFormat.meters(weekSummary.distanceMeters),
+                        unit: "米",
+                        color: Theme.metricDistance
+                    ),
+                    StatMetric(title: "训练次数", value: "\(weekSummary.count)", unit: "次"),
+                    StatMetric(
+                        title: "训练时长",
+                        value: weekSummary.durationSeconds > 0 ? SwimFormat.durationLong(weekSummary.durationSeconds) : "—",
+                        color: Theme.metricTime
+                    ),
+                    StatMetric(
+                        title: "平均配速",
+                        value: weekSummary.avgPacePer100.map { SwimFormat.pace($0) } ?? "—",
+                        unit: weekSummary.avgPacePer100 == nil ? nil : "/100米",
+                        color: Theme.metricPace
+                    ),
+                    StatMetric(title: "训练天数", value: "\(weekActiveDays)", unit: "天"),
+                    StatMetric(title: "连续训练", value: "\(streakWeeks)", unit: "周", color: Theme.exerciseGreen)
+                ],
+                footer: weekComparisonText
+            )
         }
     }
 
-    private var recentSection: some View {
+    private func recentSection(forShare: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("最近训练")
                 .font(.title3.weight(.bold))
@@ -209,8 +252,8 @@ struct SummaryView: View {
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 22)
                             .padding(.vertical, 12)
-                            .background(Theme.accent, in: Capsule())
-                            .foregroundStyle(Theme.onAccent)
+                            .background(Theme.accent.opacity(0.16), in: Capsule())
+                            .foregroundStyle(Theme.accent)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -218,10 +261,15 @@ struct SummaryView: View {
             } else {
                 VStack(spacing: 8) {
                     ForEach(workouts.prefix(4)) { workout in
-                        NavigationLink(value: workout.id) {
+                        // 离屏渲染没有 NavigationStack，NavigationLink 会把内容画成禁用的发暗态
+                        if forShare {
                             WorkoutRow(workout: workout)
+                        } else {
+                            NavigationLink(value: workout.id) {
+                                WorkoutRow(workout: workout)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }

@@ -17,7 +17,7 @@ struct RoutePinLabel: View {
     }
 }
 
-/// 轨迹端点样式：公开水域用「起 / 终」字牌，横渡海峡用光点
+/// 轨迹端点样式：公开水域用“起 / 终”字牌，横渡海峡用光点
 enum RouteEndpointStyle {
     case pins
     case dots
@@ -124,13 +124,15 @@ enum MapProjection {
     }
 }
 
-/// 地图右上角的玻璃圆钮：展开大窗（横渡卡与公开水域地图共用）
+/// 地图右上角的玻璃圆钮：展开大窗（公开水域轨迹地图用）
 struct ExpandMapButton: View {
+    /// 展开箭头的斜向：默认“左上-右下”，横渡卡用“右上-左下”
+    var symbol: String = "arrow.up.left.and.arrow.down.right"
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "arrow.up.left.and.arrow.down.right")
+            Image(systemName: symbol)
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)

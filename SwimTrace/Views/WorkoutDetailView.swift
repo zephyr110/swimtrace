@@ -15,6 +15,10 @@ struct WorkoutDetailView: View {
 
     private var snapshot: WorkoutSnapshot { workout.snapshot }
 
+    /// 删除菜单项的红色垃圾桶图标，与 destructive 文字同色
+    private static let deleteIcon: UIImage = UIImage(systemName: "trash")!
+        .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
+
     private var fastestIndex: Int? {
         let splits = workout.splits
         guard !splits.isEmpty else { return nil }
@@ -86,7 +90,12 @@ struct WorkoutDetailView: View {
                     Button(role: .destructive) {
                         showDeleteDialog = true
                     } label: {
-                        Label("删除训练", systemImage: "trash")
+                        // 菜单里的图标统一按强调色模板染，destructive 只管文字；要红色图标得给预染的非模板图
+                        Label {
+                            Text("删除训练")
+                        } icon: {
+                            Image(uiImage: Self.deleteIcon)
+                        }
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -122,7 +131,7 @@ struct WorkoutDetailView: View {
         sharePayload = SharePosterPayload(image: image)
     }
 
-    /// 头部：泳姿徽标 + 「类型 · 泳姿」标题与时段；刷新个人最速时展示距离胶囊横幅
+    /// 头部：泳姿徽标 + “类型 · 泳姿”标题与时段；刷新个人最速时展示距离胶囊横幅
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
@@ -305,7 +314,7 @@ struct WorkoutDetailView: View {
         ) {
             items.append(StatMetric(title: "SWOLF", value: "\(swolf)", color: Theme.exerciseGreen))
         }
-        // °C 作为单位排小号字，与「次/分」等指标一致
+        // °C 作为单位排小号字，与“次/分”等指标一致
         if let water = workout.waterTemperatureCelsius {
             items.append(StatMetric(
                 title: "水温",

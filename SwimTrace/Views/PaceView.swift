@@ -91,6 +91,7 @@ struct PaceView: View {
     @State private var selectedDate: Date?
     @State private var heartRateRange: RangeOption = .last90
     @State private var selectedHeartRateDate: Date?
+    @State private var sharePayload: SharePosterPayload?
 
     private var snapshots: [WorkoutSnapshot] { workouts.map(\.snapshot) }
 
@@ -145,22 +146,46 @@ struct PaceView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
-                    overviewSection
-                    cumulativeCard
-                    volumeCard
-                    habitCard
-                    paceCard
-                    heartRateCard
-                    strokeCard
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
+                pageContent()
             }
             .background(Theme.background)
             .navigationTitle("数据")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        prepareShare()
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("分享数据")
+                }
+            }
+            .sheet(item: $sharePayload) { payload in
+                SharePreviewSheet(image: payload.image, accessibilityLabel: "数据分享预览", isLongImage: true)
+            }
         }
+    }
+
+    /// 整页内容：屏幕滚动区与分享长图共用；分享时趋势卡的时间范围下拉换成静态标签
+    private func pageContent(forShare: Bool = false) -> some View {
+        VStack(spacing: 16) {
+            overviewSection
+            cumulativeCard
+            volumeCard
+            habitCard
+            paceCard(forShare: forShare)
+            heartRateCard(forShare: forShare)
+            strokeCard
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 24)
+    }
+
+    /// 整页长图离屏渲染，成功后弹预览
+    private func prepareShare() {
+        guard let image = PageShareRenderer.render(pageContent(forShare: true)) else { return }
+        sharePayload = SharePosterPayload(image: image)
     }
 
     // MARK: - 累计概览
@@ -216,7 +241,7 @@ struct PaceView: View {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color(uiColor: .tertiarySystemFill))
+                        .fill(Theme.tertiaryFill)
                     Capsule()
                         .fill(Theme.accent)
                         .frame(width: max(6, proxy.size.width * fraction))
@@ -226,20 +251,20 @@ struct PaceView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .cardSurface(cornerRadius: 18)
+        .cardSurface()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("下一里程碑 \(SwimFormat.meters(next)) 米，还差 \(SwimFormat.meters(remaining)) 米")
     }
 
     // MARK: - 配速曲线
 
-    private var paceCard: some View {
+    private func paceCard(forShare: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("平均配速")
                     .font(.title3.weight(.bold))
                 Spacer()
-                rangeMenu($range)
+                rangeMenu($range, isStatic: forShare)
             }
             PillSwitch(options: PaceMode.allCases, label: \.rawValue, selection: $mode)
 
@@ -334,6 +359,7 @@ struct PaceView: View {
                         VStack(spacing: 2) {
                             Text(SwimFormat.monthDay(nearest.date))
                                 .font(.caption2)
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                             Text("\(SwimFormat.pace(nearest.seconds))\(mode.unitSuffix)")
                                 .font(.caption.weight(.bold))
@@ -342,7 +368,7 @@ struct PaceView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(
-                            Color(uiColor: .tertiarySystemBackground),
+                            Theme.tertiaryCard,
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                         )
                     }
@@ -358,6 +384,7 @@ struct PaceView: View {
                     if let v = value.as(Double.self) {
                         Text(SwimFormat.pace(v))
                             .font(.caption2)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -369,6 +396,7 @@ struct PaceView: View {
                     if let date = value.as(Date.self) {
                         Text(SwimFormat.shortMonthDay(date))
                             .font(.caption2)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -386,26 +414,36 @@ struct PaceView: View {
         return nearestPoint(to: selectedDate)?.id
     }
 
-    /// 趋势卡右上角的时间范围菜单
-    private func rangeMenu(_ selection: Binding<RangeOption>) -> some View {
-        Menu {
-            Picker("时间范围", selection: selection) {
-                ForEach(RangeOption.allCases) { option in
-                    Text(option.rawValue).tag(option)
+    /// 趋势卡右上角的时间范围菜单；分享长图里 Menu 画不出来，isStatic 只画同款标签
+    @ViewBuilder
+    private func rangeMenu(_ selection: Binding<RangeOption>, isStatic: Bool = false) -> some View {
+        if isStatic {
+            rangeLabel(selection.wrappedValue)
+                .accessibilityHidden(true)
+        } else {
+            Menu {
+                Picker("时间范围", selection: selection) {
+                    ForEach(RangeOption.allCases) { option in
+                        Text(option.rawValue).tag(option)
+                    }
                 }
+            } label: {
+                rangeLabel(selection.wrappedValue)
             }
-        } label: {
-            HStack(spacing: 4) {
-                Text(selection.wrappedValue.rawValue)
-                    .font(.footnote.weight(.semibold))
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2)
-            }
-            .foregroundStyle(Theme.accent)
-            .padding(.vertical, 10)
-            .padding(.leading, 12)
-            .contentShape(Rectangle())
         }
+    }
+
+    private func rangeLabel(_ option: RangeOption) -> some View {
+        HStack(spacing: 4) {
+            Text(option.rawValue)
+                .font(.footnote.weight(.semibold))
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.caption2)
+        }
+        .foregroundStyle(Theme.accent)
+        .padding(.vertical, 10)
+        .padding(.leading, 12)
+        .contentShape(Rectangle())
     }
 
     // MARK: - 心率趋势
@@ -429,13 +467,13 @@ struct PaceView: View {
         return hasAnyHeartRate ? "所选时间范围内暂无训练" : "训练未记录心率"
     }
 
-    private var heartRateCard: some View {
+    private func heartRateCard(forShare: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 Text("平均心率")
                     .font(.title3.weight(.bold))
                 Spacer()
-                rangeMenu($heartRateRange)
+                rangeMenu($heartRateRange, isStatic: forShare)
             }
             if heartRatePoints.isEmpty {
                 VStack(spacing: 10) {
@@ -520,6 +558,7 @@ struct PaceView: View {
                         VStack(spacing: 2) {
                             Text(SwimFormat.monthDay(nearest.date))
                                 .font(.caption2)
+                                .monospacedDigit()
                                 .foregroundStyle(.secondary)
                             Text("\(nearest.bpm) 次/分")
                                 .font(.caption.weight(.bold))
@@ -528,7 +567,7 @@ struct PaceView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .background(
-                            Color(uiColor: .tertiarySystemBackground),
+                            Theme.tertiaryCard,
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
                         )
                     }
@@ -544,6 +583,7 @@ struct PaceView: View {
                     if let v = value.as(Double.self) {
                         Text("\(Int(v))")
                             .font(.caption2)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -555,6 +595,7 @@ struct PaceView: View {
                     if let date = value.as(Date.self) {
                         Text(SwimFormat.shortMonthDay(date))
                             .font(.caption2)
+                            .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -594,6 +635,7 @@ struct PaceView: View {
                             if let v = value.as(Int.self) {
                                 Text(SwimFormat.meters(v))
                                     .font(.caption2)
+                                    .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -605,6 +647,7 @@ struct PaceView: View {
                             if let date = value.as(Date.self) {
                                 Text(SwimFormat.shortMonthDay(date))
                                     .font(.caption2)
+                                    .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -685,6 +728,7 @@ struct PaceView: View {
                             if let v = value.as(Int.self) {
                                 Text("\(v)")
                                     .font(.caption2)
+                                    .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -811,6 +855,7 @@ struct PaceView: View {
                             if let v = value.as(Double.self) {
                                 Text(SwimFormat.meters(Int(v)))
                                     .font(.caption2)
+                                    .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -822,6 +867,7 @@ struct PaceView: View {
                             if let date = value.as(Date.self) {
                                 Text(SwimFormat.shortMonthDay(date))
                                     .font(.caption2)
+                                    .monospacedDigit()
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -882,10 +928,9 @@ struct PaceView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 Text(SwimFormat.meters(total))
-                    .font(.system(size: 19, weight: .heavy))
-                    .monospacedDigit()
+                    .font(.metric(19))
                 Text("米")
-                    .font(.caption2)
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.secondary)
             }
         }
@@ -907,7 +952,7 @@ struct PaceView: View {
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text("\(percent)%")
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                 }
                 Text("\(share.count) 次 · \(SwimFormat.meters(share.meters)) 米")

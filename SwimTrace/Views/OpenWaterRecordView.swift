@@ -236,7 +236,7 @@ struct OpenWaterRecordView: View {
                     .minimumScaleFactor(0.6)
                 if let unit {
                     Text(unit)
-                        .font(.caption)
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.secondary)
                 }
             }
