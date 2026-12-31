@@ -130,8 +130,7 @@ struct BadgeMedalView: View {
                 .font(.system(size: size * 0.34, weight: .bold))
         case .text(let text):
             Text(text)
-                .font(.system(size: emblemFontSize(text), weight: .heavy, design: .rounded))
-                .monospacedDigit()
+                .font(.system(size: emblemFontSize(text), weight: .heavy, design: .monospaced))
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
                 .padding(.horizontal, size * 0.16)
