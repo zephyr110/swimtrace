@@ -27,22 +27,25 @@ enum RouteEndpointStyle {
 struct RouteGlow: View {
     let points: [CGPoint]
     var endpoint: RouteEndpointStyle = .dots
+    /// 主描边线宽，光晕与端点按同比例缩放（卡片里比全屏地图细一号）
+    var lineWidth: CGFloat = 2.5
 
     var body: some View {
         if let first = points.first, let last = points.last {
+            let k = lineWidth / 2.5
             ZStack {
                 if points.count >= 2 {
                     let path = Self.path(points)
-                    path.stroke(Theme.accent.opacity(0.35), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
-                        .blur(radius: 6)
-                    path.stroke(Theme.accent.opacity(0.55), style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
-                        .blur(radius: 2)
-                    path.stroke(Theme.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    path.stroke(Theme.accent.opacity(0.35), style: StrokeStyle(lineWidth: 10 * k, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 6 * k)
+                    path.stroke(Theme.accent.opacity(0.55), style: StrokeStyle(lineWidth: 4.5 * k, lineCap: .round, lineJoin: .round))
+                        .blur(radius: 2 * k)
+                    path.stroke(Theme.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
                 }
                 switch endpoint {
                 case .dots:
-                    endpointDot.position(first)
-                    if points.count > 1 { endpointDot.position(last) }
+                    endpointDot(scale: k).position(first)
+                    if points.count > 1 { endpointDot(scale: k).position(last) }
                 case .pins:
                     // 起点偏左上、终点偏右下（同原 Annotation 锚点）：闭环轨迹两点重合也不互相遮挡
                     RoutePinLabel(text: "起", color: Theme.accent)
@@ -65,14 +68,14 @@ struct RouteGlow: View {
         return path
     }
 
-    private var endpointDot: some View {
+    private func endpointDot(scale: CGFloat) -> some View {
         Circle()
             .fill(Theme.accent)
-            .frame(width: 9, height: 9)
+            .frame(width: 9 * scale, height: 9 * scale)
             .overlay {
-                Circle().stroke(.white.opacity(0.85), lineWidth: 1.5)
+                Circle().stroke(.white.opacity(0.85), lineWidth: 1.5 * scale)
             }
-            .shadow(color: Theme.accent.opacity(0.9), radius: 4)
+            .shadow(color: Theme.accent.opacity(0.9), radius: 4 * scale)
     }
 }
 

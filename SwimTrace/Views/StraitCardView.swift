@@ -10,7 +10,7 @@ struct PeriodCrossing: Identifiable {
     var id: String { period.id }
 }
 
-/// 摘要页「横渡海峡」卡：真实海峡地图做背景，顶部在本周 / 本月 / 今年之间切换
+/// 摘要页「横渡海峡」卡：夜海地图做底，大号里程 + 「相当于横渡 XX N 次」
 struct StraitCardView: View {
     /// 有横渡换算的周期，按周、月、年排序
     let crossings: [PeriodCrossing]
@@ -45,7 +45,7 @@ struct StraitCardView: View {
         ZStack {
             map(for: item.crossing.strait)
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top) {
+                HStack(alignment: .center) {
                     periodSwitch(current: item.period)
                     Spacer(minLength: 8)
                     ExpandMapButton { expanded = item }
@@ -53,37 +53,42 @@ struct StraitCardView: View {
                 Spacer(minLength: 0)
                 hero(item)
             }
-            .padding(14)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(height: 176)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay {
+            // 上亮下暗的描边，给卡片一圈玻璃切面感
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Theme.hairline, lineWidth: 0.5)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(0.18), .white.opacity(0.04)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.5
+                )
         }
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .onTapGesture { expanded = item }
     }
 
-    /// 本周 / 本月 / 今年三段切换；未达最小海峡宽度的周期置灰不可选
+    /// 本周 / 本月 / 今年：纯文字分段（对齐健身 App 的范围选择器）；未达最小海峡宽度的周期置灰不可选
     private func periodSwitch(current: GoalPeriod) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 16) {
             ForEach(GoalPeriod.allCases) { period in
                 let available = crossings.contains { $0.period == period }
                 Button {
                     selection = period
                 } label: {
                     Text(period.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(period == current ? Theme.onAccent : .white.opacity(available ? 0.9 : 0.35))
-                        .padding(.horizontal, 10)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(period == current ? Color.white : Color.white.opacity(available ? 0.55 : 0.22))
                         .padding(.vertical, 5)
-                        .background {
-                            if period == current {
-                                Capsule().fill(Theme.accent)
-                            }
-                        }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!available)
@@ -91,35 +96,35 @@ struct StraitCardView: View {
                 .accessibilityAddTraits(period == current ? .isSelected : [])
             }
         }
-        .padding(2)
-        .background(.ultraThinMaterial, in: Capsule())
     }
 
     /// 大号里程数字打头，其下一句「相当于横渡 XX 次」
     private func hero(_ item: PeriodCrossing) -> some View {
         let strait = item.crossing.strait
-        return VStack(alignment: .leading, spacing: 3) {
+        return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(SwimFormat.meters(item.meters))
                     .font(.system(size: 34, weight: .heavy))
                     .monospacedDigit()
                     .foregroundStyle(Theme.accent)
+                    .contentTransition(.numericText())
                 Text("米")
                     .font(.headline.weight(.bold))
                     .foregroundStyle(Theme.accent)
             }
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text("相当于横渡 ")
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(.white.opacity(0.65))
                 Text(strait.name)
                     .foregroundStyle(.white)
                     .fontWeight(.semibold)
                 Text(" \(item.crossing.countText) 次")
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(.white.opacity(0.65))
             }
             .font(.subheadline)
         }
+        .animation(.snappy, value: item.id)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(item.period.title) \(SwimFormat.meters(item.meters)) 米，相当于横渡\(strait.name) \(item.crossing.countText) 次")
     }
@@ -134,13 +139,27 @@ struct StraitCardView: View {
                     .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
                     // initialPosition 只在首次生效，换海峡要重建地图
                     .id(strait.id)
-                // 彩色地图上白字要压暗底部才读得清；压在轨迹层下面，光晕不被削暗
+                    // 夜海色调 + 轻虚化：地图退成安静底纹，地名标签不再和文字抢视线
+                    .saturation(0.55)
+                    .colorMultiply(Color(red: 0.52, green: 0.60, blue: 0.78))
+                    .blur(radius: 4)
+                Color.black.opacity(0.18)
                 LinearGradient(
-                    colors: [.black.opacity(0.72), .black.opacity(0.28), .clear],
+                    stops: [
+                        .init(color: .black.opacity(0.85), location: 0),
+                        .init(color: .black.opacity(0.45), location: 0.35),
+                        .init(color: .clear, location: 0.7),
+                        .init(color: .clear, location: 1)
+                    ],
                     startPoint: .bottom,
                     endPoint: .top
                 )
-                RouteGlow(points: points, endpoint: .dots)
+                LinearGradient(
+                    colors: [.black.opacity(0.45), .clear],
+                    startPoint: .top,
+                    endPoint: UnitPoint(x: 0.5, y: 0.4)
+                )
+                RouteGlow(points: points, endpoint: .dots, lineWidth: 2)
             }
             // 地图四角的标签与「法律信息 / 高德地图」角标随放大溢出裁剪区
             .scaleEffect(Self.overscale)
