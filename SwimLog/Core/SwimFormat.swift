@@ -35,6 +35,12 @@ enum SwimFormat {
         return names[max(0, min(6, w - 1))]
     }
 
+    /// 时刻 "07:10"（固定 24 小时制，不随系统设置漂移）
+    static func timeOfDay(_ date: Date) -> String {
+        let c = calendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
+
     /// 配速 "1:52"（秒 → 分:秒，四舍五入到秒）
     static func pace(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())

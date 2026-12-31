@@ -17,6 +17,13 @@ enum Theme {
     /// 主色填充上的前景色：亮青底上白字对比不足，统一配黑字
     static let onAccent = Color.black
 
+    // 指标配色（吸取健身 App 训练详情截图的值，深色底）：用时黄、距离蓝、配速青、心率橙红
+    static let metricTime = Color(red: 1.0, green: 0.902, blue: 0.125)       // #FFE620
+    static let metricDistance = Color(red: 0.0, green: 0.718, blue: 1.0)     // #00B7FF
+    static let metricPace = Color(red: 0.227, green: 0.914, blue: 0.902)     // #3AE9E6
+    static let metricHeartRate = Color(red: 1.0, green: 0.22, blue: 0.098)   // #FF3819
+    static let metricPool = Color(red: 0.635, green: 0.545, blue: 1.0)       // #A28BFF
+
     static let weekColor = movePink
     static let monthColor = exerciseGreen
     static let yearColor = standCyan

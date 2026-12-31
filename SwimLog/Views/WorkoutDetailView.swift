@@ -36,25 +36,27 @@ struct WorkoutDetailView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                headerCard
-                statsGrid
-                advancedCard
+                header
+                StatGrid(columns: 2, metrics: detailMetrics, flat: true)
                 if workout.isOpenWater, !workout.route.isEmpty {
-                    routeCard
+                    RouteMapView(route: workout.route)
+                        .cardStyle()
+                        .padding(.horizontal, 16)
                 }
                 if !workout.splits.isEmpty {
-                    splitsCard
+                    splitsSection
+                        .padding(.horizontal, 16)
                 }
                 if !workout.notes.isEmpty {
                     notesCard
+                        .padding(.horizontal, 16)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.top, 6)
             .padding(.bottom, 24)
         }
         .background(Theme.background)
-        .navigationTitle("训练详情")
+        .navigationTitle("\(SwimFormat.monthDay(workout.date)) \(SwimFormat.weekday(workout.date))")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -108,65 +110,91 @@ struct WorkoutDetailView: View {
         sharePayload = SharePosterPayload(image: image)
     }
 
-    private var headerCard: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(Theme.strokeColor(workout.stroke).opacity(0.22))
-                    .frame(width: 58, height: 58)
-                Image(systemName: workout.isOpenWater ? "figure.open.water.swim" : "figure.pool.swim")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Theme.strokeColor(workout.stroke))
-            }
-            MetricValue(
-                value: SwimFormat.meters(workout.distanceMeters),
-                unit: "米",
-                font: .metric(34),
-                unitFont: .title3.weight(.semibold)
-            )
-            Text("\(SwimFormat.fullDate(workout.date)) \(SwimFormat.weekday(workout.date))")
-                .font(.subheadline)
+    /// 头部：右对齐的「类型 · 泳姿」+ 起止时刻（对齐健身 App 训练详情），刷新纪录时补一行奖杯
+    private var header: some View {
+        let end = workout.date.addingTimeInterval(workout.durationSeconds)
+        return VStack(alignment: .trailing, spacing: 2) {
+            Text(kindTitle)
+                .font(.headline)
+            Text("\(SwimFormat.timeOfDay(workout.date))–\(SwimFormat.timeOfDay(end))")
+                .font(.body)
                 .foregroundStyle(.secondary)
+                .monospacedDigit()
             if !freshBests.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Image(systemName: "trophy.fill")
-                        .font(.caption)
-                    Text("刷新个人最速：\(freshBests.map { "\($0.distanceMeters) 米" }.joined(separator: " · "))")
-                        .font(.caption.weight(.semibold))
-                        .multilineTextAlignment(.leading)
-                }
-                .foregroundStyle(Theme.accent)
-                .padding(.horizontal, 8)
+                // 拼成一个 Text 才会多行右对齐；分开的 HStack 换行后会撑满整行
+                (Text(Image(systemName: "trophy.fill"))
+                    + Text(" 刷新个人最速：\(freshBests.map { "\($0.distanceMeters) 米" }.joined(separator: " · "))"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .multilineTextAlignment(.trailing)
+                    .padding(.top, 4)
             }
         }
-        .frame(maxWidth: .infinity)
-        .cardStyle()
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
     }
 
-    private var statsGrid: some View {
-        let pace = PaceCalculator.avgPacePer100(snapshot)
-        return StatGrid(metrics: [
-            StatMetric(title: "用时", value: SwimFormat.duration(workout.durationSeconds)),
-            StatMetric(
-                title: "平均配速",
-                value: pace.map { SwimFormat.pace($0) } ?? "—",
-                unit: pace == nil ? nil : "/100米"
-            ),
-            StatMetric(title: "泳姿", value: workout.stroke.displayName),
-            workout.isOpenWater
-                ? StatMetric(title: "类型", value: "公开水域")
-                : StatMetric(title: "泳池长度", value: "\(workout.poolLengthMeters)", unit: "米")
-        ])
+    /// "泳池游泳 · 自由泳" / "公开水域 · 蛙泳"
+    private var kindTitle: String {
+        let kind = workout.isOpenWater ? "公开水域" : "泳池游泳"
+        let stroke = workout.stroke
+        return stroke == .unknown ? kind : "\(kind) · \(stroke.displayName)"
     }
 
-    /// 进阶指标（有数据的才显示，全都没有则整张卡隐藏）
-    private var advancedMetrics: [StatMetric] {
+    /// 训练详情指标表（对齐健身 App 的彩色大数值网格）：用时黄 / 距离蓝 / 配速青 / 心率橙红 / 千卡粉 / 泳池紫 / 划水绿
+    private var detailMetrics: [StatMetric] {
         var items: [StatMetric] = []
+        items.append(StatMetric(
+            title: "用时",
+            value: SwimFormat.durationLong(workout.durationSeconds),
+            color: Theme.metricTime
+        ))
+        items.append(StatMetric(
+            title: "距离",
+            value: SwimFormat.meters(workout.distanceMeters),
+            unit: "米",
+            color: Theme.metricDistance
+        ))
+        let pace = PaceCalculator.avgPacePer100(snapshot)
+        items.append(StatMetric(
+            title: "平均配速",
+            value: pace.map { SwimFormat.pace($0) } ?? "—",
+            unit: pace == nil ? nil : "/100米",
+            color: Theme.metricPace
+        ))
+        if let heartRate = workout.averageHeartRate {
+            items.append(StatMetric(
+                title: "平均心率",
+                value: "\(heartRate)",
+                unit: "次/分",
+                color: Theme.metricHeartRate
+            ))
+        }
+        if let kcal = workout.activeEnergyKcal {
+            items.append(StatMetric(title: "动态千卡", value: "\(kcal)", unit: "千卡", color: Theme.movePink))
+        }
+        // 圈数 / 泳池长度只有泳池训练才有（公开水域的 poolLengthMeters 存 0）
+        if !workout.isOpenWater, workout.poolLengthMeters > 0 {
+            let laps = Int((Double(workout.distanceMeters) / Double(workout.poolLengthMeters)).rounded())
+            items.append(StatMetric(title: "圈数", value: "\(laps)", color: Theme.metricPool))
+            items.append(StatMetric(
+                title: "泳池长度",
+                value: "\(workout.poolLengthMeters)",
+                unit: "米",
+                color: Theme.metricPool
+            ))
+        }
         if let strokes = workout.strokeCount {
-            items.append(StatMetric(title: "划水次数", value: SwimFormat.meters(strokes), unit: "次"))
+            items.append(StatMetric(
+                title: "划水次数",
+                value: SwimFormat.meters(strokes),
+                unit: "次",
+                color: Theme.exerciseGreen
+            ))
         }
         if let rate = SwimMetrics.strokeRate(strokes: workout.strokeCount, durationSeconds: workout.durationSeconds) {
-            items.append(StatMetric(title: "划水频率", value: "\(rate)", unit: "次/分"))
+            items.append(StatMetric(title: "划水频率", value: "\(rate)", unit: "次/分", color: Theme.exerciseGreen))
         }
         if let swolf = SwimMetrics.swolf(
             strokes: workout.strokeCount,
@@ -174,38 +202,20 @@ struct WorkoutDetailView: View {
             distanceMeters: workout.distanceMeters,
             poolLengthMeters: workout.poolLengthMeters
         ) {
-            items.append(StatMetric(title: "SWOLF", value: "\(swolf)"))
-        }
-        if let heartRate = workout.averageHeartRate {
-            items.append(StatMetric(title: "平均心率", value: "\(heartRate)", unit: "次/分"))
-        }
-        if let kcal = workout.activeEnergyKcal {
-            items.append(StatMetric(title: "动态千卡", value: "\(kcal)", unit: "千卡"))
+            items.append(StatMetric(title: "SWOLF", value: "\(swolf)", color: Theme.exerciseGreen))
         }
         // 温度不拆单位：°C 跟数字连写，拆开会隔出间隙
         if let water = workout.waterTemperatureCelsius {
-            items.append(StatMetric(title: "水温", value: SwimFormat.temperature(water)))
+            items.append(StatMetric(title: "水温", value: SwimFormat.temperature(water), color: Theme.metricDistance))
         }
         if let air = workout.airTemperatureCelsius {
-            items.append(StatMetric(title: "气温", value: SwimFormat.temperature(air)))
+            items.append(StatMetric(title: "气温", value: SwimFormat.temperature(air), color: Theme.metricTime))
         }
         return items
     }
 
-    @ViewBuilder
-    private var advancedCard: some View {
-        let items = advancedMetrics
-        if !items.isEmpty {
-            StatGrid(columns: 3, metrics: items)
-        }
-    }
-
-    private var routeCard: some View {
-        RouteMapView(route: workout.route)
-            .cardStyle()
-    }
-
-    private var splitsCard: some View {
+    /// 分段标题行在卡外（对齐健身 App 的 Splits 标题），卡内只剩列表
+    private var splitsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("每 50 米分段")
@@ -225,40 +235,73 @@ struct WorkoutDetailView: View {
                         .padding(.leading, 6)
                 }
             }
-            ForEach(Array(workout.splits.enumerated()), id: \.offset) { index, split in
-                if index > 0 { Divider() }
-                let delta = averageSplitSeconds.map { split.seconds - $0 }
-                HStack {
-                    Text("#\(index + 1)")
-                        .font(.subheadline)
+            .padding(.horizontal, 4)
+            splitsCard
+        }
+    }
+
+    /// 分段表：列头小灰字，索引灰、累计距离蓝、配速青，行间细线内缩 16
+    private var splitsCard: some View {
+        let splits = workout.splits
+        let showDelta = splits.count > 1
+        return VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Color.clear.frame(width: 30, height: 1)
+                Text("距离").frame(width: 104, alignment: .leading)
+                Text("配速").frame(width: 104, alignment: .leading)
+                Spacer(minLength: 0)
+                if showDelta { Text("对比平均") }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 2)
+
+            ForEach(Array(splitRows.enumerated()), id: \.offset) { index, row in
+                if index > 0 {
+                    Rectangle()
+                        .fill(Theme.hairline)
+                        .frame(height: 0.5)
+                        .padding(.horizontal, 16)
+                }
+                let isFastest = index == fastestIndex
+                let delta = averageSplitSeconds.map { row.split.seconds - $0 }
+                HStack(spacing: 0) {
+                    Text("\(index + 1)")
                         .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .frame(width: 34, alignment: .leading)
-                    Text("\(split.distanceMeters) 米")
-                        .font(.subheadline)
-                    if index == fastestIndex {
-                        Text("最快")
-                            .font(.caption2.weight(.bold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Theme.accent.opacity(0.20), in: Capsule())
-                            .foregroundStyle(Theme.accent)
-                    }
-                    Spacer()
-                    if let delta, workout.splits.count > 1 {
+                        .frame(width: 30, alignment: .leading)
+                    Text("\(SwimFormat.meters(row.distance)) 米")
+                        .foregroundStyle(Theme.metricDistance)
+                        .frame(width: 104, alignment: .leading)
+                    Text(SwimFormat.pace(row.split.seconds))
+                        .fontWeight(isFastest ? .semibold : .regular)
+                        .foregroundStyle(Theme.metricPace)
+                        .frame(width: 104, alignment: .leading)
+                    Spacer(minLength: 0)
+                    if showDelta, let delta {
                         Text(Self.deltaText(delta))
-                            .font(.caption2)
-                            .monospacedDigit()
+                            .font(.footnote)
                             .foregroundStyle(delta < -0.05 ? Theme.exerciseGreen : .secondary)
                     }
-                    Text(SwimFormat.pace(split.seconds))
-                        .font(.subheadline.weight(index == fastestIndex ? .bold : .regular))
-                        .monospacedDigit()
-                        .foregroundStyle(index == fastestIndex ? Theme.accent : .primary)
                 }
+                .font(.subheadline)
+                .monospacedDigit()
+                .padding(.horizontal, 16)
+                .padding(.vertical, 5)
             }
         }
-        .cardStyle()
+        .padding(.bottom, 4)
+        .cardSurface()
+    }
+
+    /// 每段的累计距离（健身 App 的 Distance 列显示累计值：50 米、100 米…）
+    private var splitRows: [(distance: Int, split: SwimSplit)] {
+        var total = 0
+        return workout.splits.map { split in
+            total += split.distanceMeters
+            return (total, split)
+        }
     }
 
     /// 与平均每段的差值："-1.2" / "+0.8" / "±0.0"，单位秒

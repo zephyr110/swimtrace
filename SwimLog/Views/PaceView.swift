@@ -159,16 +159,23 @@ struct PaceView: View {
                 .font(.title3.weight(.bold))
                 .padding(.horizontal, 4)
             StatGrid(metrics: [
-                StatMetric(title: "总里程", value: SwimFormat.meters(totalStats.distanceMeters), unit: "米"),
+                StatMetric(
+                    title: "总里程",
+                    value: SwimFormat.meters(totalStats.distanceMeters),
+                    unit: "米",
+                    color: Theme.metricDistance
+                ),
                 StatMetric(
                     title: "总时长",
-                    value: totalStats.durationSeconds > 0 ? SwimFormat.durationLong(totalStats.durationSeconds) : "—"
+                    value: totalStats.durationSeconds > 0 ? SwimFormat.durationLong(totalStats.durationSeconds) : "—",
+                    color: Theme.metricTime
                 ),
                 StatMetric(title: "训练次数", value: "\(totalStats.count)", unit: "次"),
                 StatMetric(
                     title: "平均配速",
                     value: totalStats.avgPacePer100.map { SwimFormat.pace($0) } ?? "—",
-                    unit: totalStats.avgPacePer100 == nil ? nil : "/100米"
+                    unit: totalStats.avgPacePer100 == nil ? nil : "/100米",
+                    color: Theme.metricPace
                 )
             ])
         }

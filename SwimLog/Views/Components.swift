@@ -26,36 +26,33 @@ struct WorkoutRow: View {
     /// 所在区块的标题已给出日期时传 false，避免行内重复
     var showsDate = true
 
-    private var subtitle: String {
+    private var title: String {
         let kind = workout.isOpenWater ? "公开水域" : workout.stroke.displayName
         return showsDate ? "\(kind) · \(SwimFormat.monthDay(workout.date))" : kind
     }
 
     var body: some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Theme.strokeColor(workout.stroke).opacity(0.22))
-                    .frame(width: 42, height: 42)
-                Image(systemName: workout.isOpenWater ? "figure.open.water.swim" : "figure.pool.swim")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Theme.strokeColor(workout.stroke))
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(SwimFormat.meters(workout.distanceMeters)) 米")
-                    .font(.headline.weight(.bold))
-                    .monospacedDigit()
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.subheadline)
                     .lineLimit(1)
+                MetricValue(
+                    value: SwimFormat.meters(workout.distanceMeters),
+                    unit: "米",
+                    font: .system(size: 27, weight: .regular),
+                    unitFont: .system(size: 16, weight: .regular),
+                    unitColor: Theme.metricDistance
+                )
+                .foregroundStyle(Theme.metricDistance)
             }
-            Spacer()
+            Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 if let pace = PaceCalculator.avgPacePer100(workout.snapshot) {
                     Text("\(SwimFormat.pace(pace))/100米")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .monospacedDigit()
+                        .foregroundStyle(Theme.metricPace)
                 }
                 Text(SwimFormat.duration(workout.durationSeconds))
                     .font(.caption)
@@ -66,7 +63,8 @@ struct WorkoutRow: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(12)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
         .cardSurface(cornerRadius: 16)
     }
 }
@@ -79,6 +77,8 @@ struct MetricValue: View {
     var unit: String? = nil
     var font: Font = .title3.weight(.heavy)
     var unitFont: Font = .subheadline.weight(.semibold)
+    /// 单位默认次要灰；传值则与数值同色（健身 App 的彩色指标连单位一起着色）
+    var unitColor: Color? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
@@ -90,7 +90,7 @@ struct MetricValue: View {
             if let unit {
                 Text(unit)
                     .font(unitFont)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(unitColor ?? Color.secondary)
                     .lineLimit(1)
             }
         }
@@ -104,14 +104,18 @@ struct StatMetric: Identifiable {
     var title: String
     var value: String
     var unit: String? = nil
+    /// 数值着色（用时黄 / 距离蓝 / 配速青 / 心率橙红 / 千卡粉 / 泳池紫 / 划水绿）；nil 用主色白
+    var color: Color? = nil
 
     var id: String { title }
 }
 
-/// 指标网格：同一张卡内按列排布，格与格之间用细线分隔
+/// 指标网格：按列排布，行间细线分隔；数值沿用健身 App 训练详情的大号常规体彩色指标
 struct StatGrid: View {
     var columns: Int = 2
     var metrics: [StatMetric]
+    /// 不垫卡片底，直接铺在页面黑底上（训练详情的指标表就这么排）
+    var flat: Bool = false
 
     /// 每行都补齐到 columns 格，末尾不足时留空位，保证列宽一致
     private var rows: [[StatMetric?]] {
@@ -122,37 +126,56 @@ struct StatGrid: View {
         }
     }
 
+    /// 黑底上的分隔线要比卡片底上的更亮才看得见
+    private var lineColor: Color { flat ? Color.white.opacity(0.16) : Theme.hairline }
+
     var body: some View {
+        if flat {
+            grid
+        } else {
+            grid.cardSurface()
+        }
+    }
+
+    private var grid: some View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
                 if rowIndex > 0 {
-                    Rectangle().fill(Theme.hairline).frame(height: 0.5)
+                    Rectangle()
+                        .fill(lineColor)
+                        .frame(height: 0.5)
+                        // flat 的分隔线跟数值一样内缩 20，不通栏（健身 App 的指标表如此）
+                        .padding(.horizontal, flat ? 20 : 0)
                 }
                 HStack(spacing: 0) {
-                    ForEach(Array(row.enumerated()), id: \.offset) { index, metric in
-                        if index > 0 {
-                            Rectangle().fill(Theme.hairline).frame(width: 0.5)
-                        }
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, metric in
                         Group {
                             if let metric {
-                                VStack(alignment: .leading, spacing: 4) {
+                                VStack(alignment: .leading, spacing: 1) {
                                     Text(metric.title)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    MetricValue(value: metric.value, unit: metric.unit)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.primary)
+                                    MetricValue(
+                                        value: metric.value,
+                                        unit: metric.unit,
+                                        font: .system(size: 30, weight: .regular),
+                                        unitFont: .system(size: 18, weight: .regular),
+                                        unitColor: metric.color
+                                    )
+                                    .foregroundStyle(metric.color ?? Color.primary)
                                 }
                             } else {
                                 Color.clear
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 13)
+                        // flat 时铺满全宽，内缩取 20 与健身 App 的指标表对齐
+                        .padding(.horizontal, flat ? 20 : 16)
+                        .padding(.vertical, 8)
                     }
                 }
             }
         }
-        .cardSurface()
     }
 }
 
