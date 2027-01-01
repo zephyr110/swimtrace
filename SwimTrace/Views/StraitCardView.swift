@@ -209,7 +209,7 @@ struct StraitCardView: View {
 }
 
 /// 底图来源署名（Esri Dark Gray Canvas 的署名要求，贴右上角收成小字）
-private struct BasemapCredit: View {
+struct BasemapCredit: View {
     var body: some View {
         Text("© Esri · © OpenStreetMap")
             .font(.system(size: 8, weight: .medium))
@@ -219,7 +219,7 @@ private struct BasemapCredit: View {
 }
 
 /// 卡片底图：Esri Dark Gray Canvas 无标注深色瓦片。SwiftUI 的 Map 藏不掉地名标签，改用 MKMapView 换底图
-private struct StraitBasemap: UIViewRepresentable {
+struct StraitBasemap: UIViewRepresentable {
     let region: MKCoordinateRegion
 
     func makeUIView(context: Context) -> RegionLockedMapView {
@@ -259,7 +259,7 @@ private struct StraitBasemap: UIViewRepresentable {
 }
 
 /// MKMapView 创建时 bounds 还是零，等布局拿到尺寸再 setRegion；尺寸变了按同一 region 重新取景
-private final class RegionLockedMapView: MKMapView {
+final class RegionLockedMapView: MKMapView {
     var desiredRegion: MKCoordinateRegion?
     private var appliedSize: CGSize = .zero
 

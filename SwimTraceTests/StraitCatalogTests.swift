@@ -61,6 +61,47 @@ final class StraitCatalogTests: XCTestCase {
         }
     }
 
+    private func snapshot(_ date: Date, _ meters: Int) -> WorkoutSnapshot {
+        WorkoutSnapshot(id: UUID(), date: date, distanceMeters: meters, durationSeconds: 0, splits: [])
+    }
+
+    func testUnlocksAccumulateInDateOrder() {
+        // 乱序输入：按训练日期累计，首次达到海峡宽度的那次训练日期即解锁日
+        let day1 = Date(timeIntervalSince1970: 1_000)
+        let day2 = Date(timeIntervalSince1970: 2_000)
+        let day3 = Date(timeIntervalSince1970: 3_000)
+        let unlocks = StraitCatalog.unlocks(for: [
+            snapshot(day3, 2_000),
+            snapshot(day1, 500),
+            snapshot(day2, 400)
+        ])
+        XCTAssertEqual(unlocks.map(\.strait.id), StraitCatalog.all.map(\.id))
+        XCTAssertEqual(unlocks.first { $0.strait.id == "bosphorus" }?.unlockedDate, day2)      // 900 ≥ 700
+        XCTAssertEqual(unlocks.first { $0.strait.id == "dardanelles" }?.unlockedDate, day3)   // 2 900 ≥ 1 200
+        XCTAssertNil(unlocks.first { $0.strait.id == "messina" }?.unlockedDate)               // 2 900 < 3 100
+        XCTAssertTrue(unlocks.allSatisfy { $0.totalMeters == 2_900 })
+    }
+
+    func testUnlocksExactWidthBoundary() {
+        // 恰好等于最窄宽度即解锁；差 1 米不解锁
+        let t1 = Date(timeIntervalSince1970: 10)
+        let t2 = Date(timeIntervalSince1970: 20)
+        let exact = StraitCatalog.unlocks(for: [snapshot(t1, 699), snapshot(t2, 1)])
+        XCTAssertEqual(exact[0].unlockedDate, t2)
+        XCTAssertTrue(exact[0].isUnlocked)
+
+        let short = StraitCatalog.unlocks(for: [snapshot(t1, 699)])
+        XCTAssertNil(short[0].unlockedDate)
+        XCTAssertFalse(short[0].isUnlocked)
+        XCTAssertEqual(short[0].totalMeters, 699)
+    }
+
+    func testUnlocksEmptyWorkoutsLockEverything() {
+        let unlocks = StraitCatalog.unlocks(for: [])
+        XCTAssertEqual(unlocks.count, StraitCatalog.all.count)
+        XCTAssertTrue(unlocks.allSatisfy { !$0.isUnlocked && $0.totalMeters == 0 })
+    }
+
     func testWidthText() {
         func text(_ id: String) -> String? {
             StraitCatalog.all.first { $0.id == id }?.widthKilometersText

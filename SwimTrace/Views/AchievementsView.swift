@@ -11,6 +11,10 @@ struct AchievementsView: View {
         AchievementCalculator.sections(for: workouts.map(\.snapshot))
     }
 
+    private var straitUnlocks: [StraitUnlock] {
+        StraitCatalog.unlocks(for: workouts.map(\.snapshot))
+    }
+
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3)
 
     var body: some View {
@@ -18,6 +22,7 @@ struct AchievementsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 summaryCard(sections)
+                StraitUnlockSection(unlocks: straitUnlocks)
                 ForEach(sections) { section in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(section.category.title)
