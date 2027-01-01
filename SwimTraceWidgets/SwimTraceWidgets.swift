@@ -122,6 +122,8 @@ struct StraitCrossingWidget: Widget {
         .configurationDisplayName("横渡海峡")
         .description("今年累计里程换算成已横渡的海峡，配路线地图。")
         .supportedFamilies([.systemMedium])
+        // 地图铺满整个容器，关掉系统 16pt 内容边距
+        .contentMarginsDisabled()
     }
 }
 

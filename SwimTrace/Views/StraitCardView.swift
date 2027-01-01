@@ -208,16 +208,6 @@ struct StraitCardView: View {
     }
 }
 
-/// 底图来源署名（Esri Dark Gray Canvas 的署名要求，贴右上角收成小字）
-private struct BasemapCredit: View {
-    var body: some View {
-        Text("© Esri · © OpenStreetMap")
-            .font(.system(size: 8, weight: .medium))
-            .foregroundStyle(.white.opacity(0.4))
-            .accessibilityHidden(true)
-    }
-}
-
 /// 卡片底图：Esri Dark Gray Canvas 无标注深色瓦片。SwiftUI 的 Map 藏不掉地名标签，改用 MKMapView 换底图
 private struct StraitBasemap: UIViewRepresentable {
     let region: MKCoordinateRegion

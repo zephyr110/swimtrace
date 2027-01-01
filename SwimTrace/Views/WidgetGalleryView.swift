@@ -3,7 +3,7 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// 小组件调试图廊（-widgetGallery）：按真实小组件尺寸与 16pt 内容边距列出五款小组件
+/// 小组件调试图廊（-widgetGallery）：按真实小组件尺寸列出各款；横渡海峡和真机一样关掉了内容边距
 struct WidgetGalleryView: View {
     @Query(sort: \SwimWorkout.date, order: .reverse) private var workouts: [SwimWorkout]
     @Query private var goalsList: [SwimGoals]
@@ -52,7 +52,7 @@ struct WidgetGalleryView: View {
                 mediumBox("月度概览") {
                     MonthCalendarWidgetContent(model: model)
                 }
-                mediumBox("横渡海峡") {
+                mediumBox("横渡海峡", contentPadding: 0) {
                     StraitCrossingWidgetContent(model: model, basemap: currentBasemap(for: model))
                 }
             }
@@ -90,18 +90,19 @@ struct WidgetGalleryView: View {
         widgetBox(title: title, width: 170, height: 170, content: content)
     }
 
-    private func mediumBox<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        widgetBox(title: title, width: 364, height: 170, content: content)
+    private func mediumBox<Content: View>(_ title: String, contentPadding: CGFloat = 16, @ViewBuilder content: () -> Content) -> some View {
+        widgetBox(title: title, width: 364, height: 170, contentPadding: contentPadding, content: content)
     }
 
-    private func widgetBox<Content: View>(title: String, width: CGFloat, height: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+    private func widgetBox<Content: View>(title: String, width: CGFloat, height: CGFloat, contentPadding: CGFloat = 16, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             content()
-                .padding(16)
+                .padding(contentPadding)
                 .frame(width: width, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .background(Theme.background, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 24, style: .continuous)

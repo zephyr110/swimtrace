@@ -5,7 +5,10 @@ import UIKit
 enum WidgetSnapshotStore {
     static let appGroup = "group.com.zephyr.swimtrace"
     static let snapshotKey = "widgetSnapshot.v1"
-    private static let basemapPrefix = "strait-"
+    /// 带版本的前缀：画布比例变了（WidgetStraitStrip.canvasSize），旧 PNG 必须作废重渲染
+    private static let basemapPrefix = "strait-v2-"
+    /// 清理时按无版本前缀扫，连同旧版底图一起删
+    private static let basemapCleanupPrefix = "strait-"
 
     static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
 
@@ -39,7 +42,7 @@ enum WidgetSnapshotStore {
         let targetName = "\(basemapPrefix)\(straitID).png"
         let fm = FileManager.default
         if let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
-            for file in files where file.lastPathComponent.hasPrefix(basemapPrefix) && file.lastPathComponent != targetName {
+            for file in files where file.lastPathComponent.hasPrefix(basemapCleanupPrefix) && file.lastPathComponent != targetName {
                 try? fm.removeItem(at: file)
             }
         }

@@ -163,7 +163,7 @@ final class WidgetRenderModelTests: XCTestCase {
 
     // MARK: - 横渡条取景
 
-    func testStraitStripPlacesRouteCenterAt74PercentWidth() {
+    func testStraitStripPlacesRouteCenterAt78PercentWidth() {
         let fraction = WidgetStraitStrip.centerXFraction
         for strait in [StraitCatalog.all[0], StraitCatalog.all[10], StraitCatalog.all[13]] {
             let route = strait.route
@@ -171,7 +171,7 @@ final class WidgetRenderModelTests: XCTestCase {
             let region = WidgetStraitStrip.region(for: route)
             let center = CLLocationCoordinate2D(latitude: box.centerLat, longitude: box.centerLon)
             let projected = MapProjection.project(center, in: region, size: WidgetStraitStrip.canvasSize)
-            // 路线中心落在画布宽 74% 处、高度居中
+            // 路线中心落在画布宽 78% 处、高度居中
             XCTAssertEqual(projected.x, WidgetStraitStrip.canvasSize.width * fraction, accuracy: 0.5, strait.name)
             XCTAssertEqual(projected.y, WidgetStraitStrip.canvasSize.height * 0.5, accuracy: 0.5, strait.name)
         }
@@ -189,6 +189,32 @@ final class WidgetRenderModelTests: XCTestCase {
             // 归一化后路线中心仍在 74% 附近，与预渲染底图对齐
             let meanX = points.reduce(0) { $0 + $1.x } / CGFloat(points.count)
             XCTAssertEqual(meanX, fraction, accuracy: 0.02, strait.name)
+        }
+    }
+
+    func testStraitStripFillRectKeepsRouteInsideWidget() {
+        // 全出血中卡真机约 346×160，Pro Max 更宽、mini 更窄：aspect-fill 裁切后路线点不能出框
+        let sizes = [
+            CGSize(width: 346, height: 160),
+            CGSize(width: 364, height: 170),
+            CGSize(width: 384, height: 160),
+            CGSize(width: 329, height: 155),
+        ]
+        for size in sizes {
+            let rect = WidgetStraitStrip.fillRect(for: size)
+            // 盖满内容区，且至少一边刚好贴合
+            XCTAssertLessThanOrEqual(rect.minX, 0.001)
+            XCTAssertLessThanOrEqual(rect.minY, 0.001)
+            XCTAssertGreaterThanOrEqual(rect.maxX, size.width - 0.001)
+            XCTAssertGreaterThanOrEqual(rect.maxY, size.height - 0.001)
+            XCTAssertTrue(abs(rect.width - size.width) < 0.001 || abs(rect.height - size.height) < 0.001)
+            for strait in StraitCatalog.all {
+                for point in WidgetStraitStrip.normalizedPoints(for: strait.route) {
+                    let mapped = CGPoint(x: rect.minX + point.x * rect.width, y: rect.minY + point.y * rect.height)
+                    XCTAssertTrue((0...size.width).contains(mapped.x), "\(strait.name) \(size) x=\(mapped.x)")
+                    XCTAssertTrue((0...size.height).contains(mapped.y), "\(strait.name) \(size) y=\(mapped.y)")
+                }
+            }
         }
     }
 

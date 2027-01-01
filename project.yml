@@ -77,6 +77,7 @@ targets:
       - path: SwimTrace/Model/WorkoutSnapshot.swift
       - path: SwimTrace/Views/Theme.swift
       - path: SwimTrace/Views/RouteGlow.swift
+      - path: SwimTrace/Views/BasemapCredit.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zephyr.swimtrace.widgets
