@@ -262,11 +262,8 @@ struct PaceView: View {
                     Text("\(range.rawValue) · \(pacePoints.count) 次训练")
                     Spacer(minLength: 8)
                     if pacePoints.count > 1 {
-                        HStack(spacing: 5) {
-                            DashedSwatch()
-                            Text("平均 \(SwimFormat.pace(averagePaceValue))")
-                                .monospacedDigit()
-                        }
+                        Text("平均 \(SwimFormat.pace(averagePaceValue))")
+                            .monospacedDigit()
                     }
                 }
                 .font(.caption)
@@ -464,11 +461,8 @@ struct PaceView: View {
                     Text("\(heartRateRange.rawValue) · \(heartRatePoints.count) 次训练")
                     Spacer(minLength: 8)
                     if heartRatePoints.count > 1 {
-                        HStack(spacing: 5) {
-                            DashedSwatch()
-                            Text("平均 \(Int(averageHeartRateValue.rounded())) 次/分")
-                                .monospacedDigit()
-                        }
+                        Text("平均 \(Int(averageHeartRateValue.rounded())) 次/分")
+                            .monospacedDigit()
                     }
                 }
                 .font(.caption)
