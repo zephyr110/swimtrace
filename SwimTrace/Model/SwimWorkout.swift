@@ -81,9 +81,7 @@ final class SwimWorkout {
             self.strokeRaw = listed[0].rawValue
             // 单泳姿的米数就是总距离，只存多泳姿的分项
             if listed.count > 1 {
-                self.strokeMetersRaw = Dictionary(uniqueKeysWithValues: listed.compactMap { style in
-                    strokeMeters[style].map { (style.rawValue, $0) }
-                })
+                self.strokeMetersRaw = Self.storedStrokeMeters(strokeMeters, for: listed)
             }
         }
         self.splits = splits
@@ -142,10 +140,15 @@ final class SwimWorkout {
                 strokeMetersRaw = [:]
                 return
             }
-            strokeMetersRaw = Dictionary(uniqueKeysWithValues: list.compactMap { style in
-                newValue[style].map { (style.rawValue, $0) }
-            })
+            strokeMetersRaw = Self.storedStrokeMeters(newValue, for: list)
         }
+    }
+
+    /// 多泳姿米数的存储形态：只保留当前选中泳姿的分项（init 与 `strokeMeters` 写入共用）
+    private static func storedStrokeMeters(_ meters: [SwimStroke: Int], for list: [SwimStroke]) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: list.compactMap { style in
+            meters[style].map { (style.rawValue, $0) }
+        })
     }
 
     /// 泳姿概览：单泳姿就是名称，多泳姿“自由泳等 3 种”，未知为“未知”
@@ -154,6 +157,23 @@ final class SwimWorkout {
         if list.isEmpty { return SwimStroke.unknown.displayName }
         if list.count == 1 { return list[0].displayName }
         return "\(list[0].displayName)等 \(list.count) 种"
+    }
+
+    /// 类别标题：单泳姿 "泳池游泳 · 自由泳"；多泳姿只留类别，泳姿由胶囊行逐个列出
+    var kindTitle: String {
+        let kind = isOpenWater ? "公开水域" : "泳池游泳"
+        let list = strokes
+        guard list.count == 1 else { return kind }
+        return "\(kind) · \(list[0].displayName)"
+    }
+
+    /// 时段副标题 "14:00–14:33 · 50 米泳池"（公开水域只有时段）
+    var timeSubtitle: String {
+        let range = SwimFormat.timeRange(from: date, durationSeconds: durationSeconds)
+        if !isOpenWater, poolLengthMeters > 0 {
+            return "\(range) · \(poolLengthMeters) 米泳池"
+        }
+        return range
     }
 
     var source: WorkoutSource { WorkoutSource(rawValue: sourceRaw) ?? .manual }

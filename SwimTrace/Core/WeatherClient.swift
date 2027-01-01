@@ -67,6 +67,10 @@ enum WeatherClient {
     /// 解析逐小时序列并取训练中点所在 UTC 小时的值；缺值或不在合理范围内返回 nil
     static func hourlyValue(from data: Data, hourlyKey: String, at date: Date, range: ClosedRange<Double>) -> Double? {
         guard let response = try? JSONDecoder().decode(HourlyResponse.self, from: data) else { return nil }
+        return hourlyValue(from: response, hourlyKey: hourlyKey, at: date, range: range)
+    }
+
+    private static func hourlyValue(from response: HourlyResponse, hourlyKey: String, at date: Date, range: ClosedRange<Double>) -> Double? {
         let series: [Double?]
         switch hourlyKey {
         case "temperature_2m": series = response.hourly.temperature2m ?? []
@@ -99,20 +103,26 @@ enum WeatherClient {
         hourlyValue(from: data, hourlyKey: "us_aqi", at: date, range: 0...500).map { Int($0.rounded()) }
     }
 
-    static func fetch(_ spot: Spot, session: URLSession = .shared) async -> Snapshot {
+    /// 并发拉气温湿度、空气质量，公开水域再加海表温度；气温与湿度共用一份 forecast 响应只解一次
+    static func fetch(_ spot: Spot, includeWaterTemperature: Bool = true, session: URLSession = .shared) async -> Snapshot {
         async let forecast = fetchData(forecastURL(spot), session: session)
-        async let marine = fetchData(marineURL(spot), session: session)
+        async let marine = fetchData(includeWaterTemperature ? marineURL(spot) : nil, session: session)
         async let aqi = fetchData(airQualityURL(spot), session: session)
         let (forecastData, marineData, aqiData) = await (forecast, marine, aqi)
+        let hourly = forecastData.flatMap { try? JSONDecoder().decode(HourlyResponse.self, from: $0) }
         return Snapshot(
-            airTemperatureCelsius: forecastData.flatMap { temperature(from: $0, hourlyKey: "temperature_2m", at: spot.date) },
+            airTemperatureCelsius: hourly.flatMap {
+                hourlyValue(from: $0, hourlyKey: "temperature_2m", at: spot.date, range: -60...60).map { ($0 * 10).rounded() / 10 }
+            },
             waterTemperatureCelsius: marineData.flatMap { temperature(from: $0, hourlyKey: "sea_surface_temperature", at: spot.date) },
-            humidityPercent: forecastData.flatMap { humidity(from: $0, at: spot.date) },
+            humidityPercent: hourly.flatMap {
+                hourlyValue(from: $0, hourlyKey: "relative_humidity_2m", at: spot.date, range: 0...100).map { Int($0.rounded()) }
+            },
             airQualityIndex: aqiData.flatMap { airQuality(from: $0, at: spot.date) }
         )
     }
 
-    /// 把快照写回训练：只补还空着的项，不覆盖手填或已有的值；返回是否写入了任何字段
+    /// 把快照写回训练：只补还空着的项，不覆盖手填或已有的值；海表温度只给公开水域；返回是否写入了任何字段
     @discardableResult
     static func apply(_ snapshot: Snapshot, to workout: SwimWorkout) -> Bool {
         var applied = false
@@ -120,7 +130,7 @@ enum WeatherClient {
             workout.airTemperatureCelsius = air
             applied = true
         }
-        if workout.waterTemperatureCelsius == nil, let water = snapshot.waterTemperatureCelsius {
+        if workout.isOpenWater, workout.waterTemperatureCelsius == nil, let water = snapshot.waterTemperatureCelsius {
             workout.waterTemperatureCelsius = water
             applied = true
         }

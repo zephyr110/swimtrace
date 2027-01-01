@@ -12,12 +12,31 @@ enum PaceCalculator {
     /// 有分段时按每 100 米合并求平均（不因休息断开，不足 100 米的尾段不参与）。
     static func avgPacePer100(_ workout: WorkoutSnapshot) -> Double? {
         if !workout.splits.isEmpty {
-            guard let blocks = SplitGranularity.aggregated(workout.splits, to: 100, respectRest: false) else {
-                return splitsAverage(splits: workout.splits, per: 100)
+            // 单遍按 100 米合并累计满块（不落中间数组），段长除不尽 100 时按总量折算
+            var fullCount = 0
+            var fullSeconds = 0.0
+            var blockMeters = 0
+            var blockSeconds = 0.0
+            for split in workout.splits {
+                guard split.distanceMeters > 0, 100 % split.distanceMeters == 0 else {
+                    return splitsAverage(splits: workout.splits, per: 100)
+                }
+                if blockMeters + split.distanceMeters > 100 {
+                    // 上一块是凑不满 100 米的尾段，丢弃后从这段重新起块
+                    blockMeters = 0
+                    blockSeconds = 0
+                }
+                blockMeters += split.distanceMeters
+                blockSeconds += split.seconds
+                if blockMeters == 100 {
+                    fullCount += 1
+                    fullSeconds += blockSeconds
+                    blockMeters = 0
+                    blockSeconds = 0
+                }
             }
-            let full = blocks.filter { $0.distanceMeters == 100 }
-            guard !full.isEmpty else { return nil }
-            return full.reduce(0.0) { $0 + $1.seconds } / Double(full.count)
+            guard fullCount > 0 else { return nil }
+            return fullSeconds / Double(fullCount)
         }
         guard workout.distanceMeters >= 100, workout.durationSeconds > 0 else { return nil }
         return workout.durationSeconds / (Double(workout.distanceMeters) / 100)

@@ -21,8 +21,7 @@ struct WorkoutRouteMapSheet: View {
     private var pace: Double? { PaceCalculator.avgPacePer100(workout.snapshot) }
 
     private var timeRange: String {
-        let end = workout.date.addingTimeInterval(workout.durationSeconds)
-        return "\(SwimFormat.timeOfDay(workout.date))–\(SwimFormat.timeOfDay(end))"
+        SwimFormat.timeRange(from: workout.date, durationSeconds: workout.durationSeconds)
     }
 
     private var dateLine: String {

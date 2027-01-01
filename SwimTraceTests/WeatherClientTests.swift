@@ -82,7 +82,7 @@ final class WeatherClientTests: XCTestCase {
     }
 
     func testApplyFillsOnlyMissingFields() {
-        let workout = SwimWorkout(date: utcDate(2026, 12, 29, 8), distanceMeters: 1000, durationSeconds: 1200, airTemperatureCelsius: 7.0)
+        let workout = SwimWorkout(date: utcDate(2026, 12, 29, 8), distanceMeters: 1000, durationSeconds: 1200, isOpenWater: true, airTemperatureCelsius: 7.0)
         let snapshot = WeatherClient.Snapshot(
             airTemperatureCelsius: 9.8,
             waterTemperatureCelsius: 12.5,
@@ -98,6 +98,14 @@ final class WeatherClientTests: XCTestCase {
 
         // 全部已有值时不再写
         XCTAssertFalse(WeatherClient.apply(snapshot, to: workout))
+    }
+
+    func testApplySkipsSeaTemperatureForPoolWorkouts() {
+        let workout = SwimWorkout(date: utcDate(2026, 12, 29, 8), distanceMeters: 1000, durationSeconds: 1200)
+        let snapshot = WeatherClient.Snapshot(waterTemperatureCelsius: 12.5, humidityPercent: 62)
+        XCTAssertTrue(WeatherClient.apply(snapshot, to: workout))
+        XCTAssertNil(workout.waterTemperatureCelsius)
+        XCTAssertEqual(workout.humidityPercent, 62)
     }
 
     func testParsesTemperatureAtMatchingUTCHour() {

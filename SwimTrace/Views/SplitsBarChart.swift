@@ -5,7 +5,8 @@ import Charts
 /// 每段是独立的一次计时，用柱状而不是连线，免得平滑曲线在段与段之间凭空补出数据。
 struct SplitsBarChart: View {
     let splits: [SwimSplit]
-    var granularity: Int = 50
+    /// 由调用方按展示粒度传入，不给默认值免得和新粒度脱节
+    let granularity: Int
     var accent: Color = Theme.accent
 
     private struct Bar: Identifiable {
@@ -32,7 +33,7 @@ struct SplitsBarChart: View {
         let baseline = hi + pad
         let top = max(0, lo - pad)
         let step = max(1, Int((Double(bars.count) / 4).rounded(.up)))
-        let xValues = bars.count > 2 ? Array(stride(from: 1, through: bars.count, by: step)) : []
+        let xValues = bars.count >= 2 ? Array(stride(from: 1, through: bars.count, by: step)) : []
         // 各段用时常常只差零点几秒，整秒刻度会四舍五入出重复标签
         let tenths = span < 4
 

@@ -30,7 +30,13 @@ struct HeartRateZoneStats {
     private let durations: [HeartRateZone: Double]
 
     init?(samples: [HeartRateSample], durationSeconds: Double) {
-        guard let low = samples.map(\.bpm).min(), let high = samples.map(\.bpm).max() else { return nil }
+        guard let first = samples.first else { return nil }
+        var low = first.bpm
+        var high = first.bpm
+        for sample in samples.dropFirst() {
+            low = min(low, sample.bpm)
+            high = max(high, sample.bpm)
+        }
         self.low = low
         self.high = high
         let span = Double(high - low)

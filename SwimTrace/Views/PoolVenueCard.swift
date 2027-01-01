@@ -15,7 +15,6 @@ struct PoolVenueCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             map
-                .onTapGesture { openInMaps() }
             Button {
                 openInMaps()
             } label: {
@@ -38,7 +37,7 @@ struct PoolVenueCard: View {
     }
 
     private var map: some View {
-        VenueMapCanvas(region: region, venue: venue)
+        VenueMapCanvas(region: region, venue: venue, onTap: { openInMaps() })
             .frame(height: 150)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .accessibilityLabel("\(venue.name) 地图")
@@ -85,10 +84,12 @@ struct PoolVenueCard: View {
     }
 }
 
-/// UIKit 的 MKMapView：关掉 pan 只留双指缩放，单指拖动漏给外层页面滚动
+/// UIKit 的 MKMapView：关掉 pan 只留双指缩放，单指拖动漏给外层页面滚动；
+/// 轻触由 UIKit 手势回调（挂在包装外的 SwiftUI tap 会被地图吞掉）
 private struct VenueMapCanvas: UIViewRepresentable {
     let region: MKCoordinateRegion
     let venue: PoolVenue
+    let onTap: () -> Void
 
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView(frame: .zero)
@@ -97,22 +98,38 @@ private struct VenueMapCanvas: UIViewRepresentable {
         map.isPitchEnabled = false
         map.isZoomEnabled = true
         map.isScrollEnabled = false
-        map.addAnnotation(PoolVenueAnnotation(coordinate: venue.coordinate))
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap))
+        tap.cancelsTouchesInView = false
+        map.addGestureRecognizer(tap)
         return map
     }
 
     func updateUIView(_ map: MKMapView, context: Context) {
-        // 拿到非零尺寸后只设一次初始取景，之后不再重置，免得吞掉用户的缩放
-        if !context.coordinator.didApplyInitialRegion, map.bounds.width > 0 {
-            context.coordinator.didApplyInitialRegion = true
-            map.setRegion(region, animated: false)
-        }
+        let coordinator = context.coordinator
+        coordinator.onTap = onTap
+        // 同一张卡片换了场馆：重新取景并换标注；首次要等拿到非零尺寸再设，之后不再重置免得吞掉用户的缩放
+        guard coordinator.appliedVenue != venue else { return }
+        if coordinator.appliedVenue == nil, map.bounds.width <= 0 { return }
+        coordinator.appliedVenue = venue
+        map.setRegion(region, animated: false)
+        map.removeAnnotations(map.annotations.compactMap { $0 as? PoolVenueAnnotation })
+        map.addAnnotation(PoolVenueAnnotation(coordinate: venue.coordinate))
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(onTap: onTap) }
 
     final class Coordinator: NSObject, MKMapViewDelegate {
-        var didApplyInitialRegion = false
+        var onTap: () -> Void
+        /// 已应用取景与标注的场馆
+        var appliedVenue: PoolVenue?
+
+        init(onTap: @escaping () -> Void) {
+            self.onTap = onTap
+        }
+
+        @objc func handleTap() {
+            onTap()
+        }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             guard annotation is PoolVenueAnnotation else { return nil }

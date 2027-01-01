@@ -41,6 +41,17 @@ enum SwimFormat {
         return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
     }
 
+    /// 训练时段 "14:00–14:33"
+    static func timeRange(from start: Date, durationSeconds: Double) -> String {
+        "\(timeOfDay(start))–\(timeOfDay(start.addingTimeInterval(durationSeconds)))"
+    }
+
+    /// 分段与均值的差值："-1.2" / "+0.8" / "±0.0"，单位秒
+    static func splitDelta(_ delta: Double) -> String {
+        if abs(delta) < 0.05 { return "±0.0" }
+        return String(format: "%+.1f", delta)
+    }
+
     /// 配速 "1:52"（秒 → 分:秒，四舍五入到秒）
     static func pace(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())

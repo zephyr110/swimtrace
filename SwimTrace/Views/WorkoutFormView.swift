@@ -12,6 +12,8 @@ struct WorkoutFormView: View {
     @State private var strokes: Set<SwimStroke>
     /// 多泳姿时每种泳姿的米数输入（泳姿 → 文本）
     @State private var strokeMeterTexts: [SwimStroke: String]
+    /// 米数被手动改过（不再是均分状态）：改总距离时不自动重分，保存时校验合计
+    @State private var strokeMetersManual: Bool
     @State private var isOpenWater: Bool
     /// 25 / 50 / 0（自定义）
     @State private var poolChoice: Int
@@ -41,9 +43,12 @@ struct WorkoutFormView: View {
             _date = State(initialValue: workout.date)
             _distanceText = State(initialValue: "\(workout.distanceMeters)")
             _strokes = State(initialValue: Set(workout.strokes))
+            let savedMeters = workout.strokeMeters
             _strokeMeterTexts = State(initialValue: Dictionary(
-                uniqueKeysWithValues: workout.strokeMeters.map { ($0.key, "\($0.value)") }
+                uniqueKeysWithValues: savedMeters.map { ($0.key, "\($0.value)") }
             ))
+            let evenMeters = Self.evenStrokeMeters(for: workout.strokes, total: workout.distanceMeters)
+            _strokeMetersManual = State(initialValue: !savedMeters.isEmpty && savedMeters != evenMeters)
             _isOpenWater = State(initialValue: workout.isOpenWater)
             if workout.isOpenWater || workout.poolLengthMeters == 25 || workout.poolLengthMeters == 50 {
                 _poolChoice = State(initialValue: workout.isOpenWater ? 50 : workout.poolLengthMeters)
@@ -54,7 +59,7 @@ struct WorkoutFormView: View {
             }
             _useSplits = State(initialValue: !workout.splits.isEmpty)
             _splitTexts = State(initialValue: workout.splits.map(Self.trimmedText))
-            _splitGranularity = State(initialValue: SplitGranularity.nativeLength(of: workout.splits) ?? 50)
+            _splitGranularity = State(initialValue: SplitGranularity.defaultGranularity(for: workout.splits))
             let total = Int(workout.durationSeconds.rounded())
             _minutesText = State(initialValue: "\(total / 60)")
             _secondsText = State(initialValue: "\(total % 60)")
@@ -70,6 +75,7 @@ struct WorkoutFormView: View {
             _distanceText = State(initialValue: "")
             _strokes = State(initialValue: [.freestyle])
             _strokeMeterTexts = State(initialValue: [:])
+            _strokeMetersManual = State(initialValue: false)
             _isOpenWater = State(initialValue: false)
             _poolChoice = State(initialValue: 25)
             _customPoolText = State(initialValue: "")
@@ -140,9 +146,9 @@ struct WorkoutFormView: View {
             } message: {
                 Text(errorMessage)
             }
-            .onChange(of: distanceText) { oldText, newText in
+            .onChange(of: distanceText) { _, newText in
                 if useSplits { resizeSplits() }
-                syncStrokeMeters(from: Self.positiveInt(oldText), to: Self.positiveInt(newText))
+                syncStrokeMeters(to: Self.positiveInt(newText))
             }
             .onAppear {
                 // 旧的多泳姿记录没有分泳姿米数：按总距离均分垫上
@@ -308,7 +314,8 @@ struct WorkoutFormView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             if let seconds = Self.parseSeconds(splitTexts[index]) {
-                                Text("\(SwimFormat.pace(seconds * 100 / Double(splitGranularity)))/100米")
+                                let pace = SwimSplit(distanceMeters: splitGranularity, seconds: seconds).normalizedSeconds(per: 100)
+                                Text("\(SwimFormat.pace(pace))/100米")
                                     .font(.caption)
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
@@ -412,7 +419,10 @@ struct WorkoutFormView: View {
             } else {
                 strokes.insert(style)
             }
-            splitStrokeMetersEvenly()
+            // 手动填过米数就保留，新加的泳姿留空由用户补
+            if !strokeMetersManual {
+                splitStrokeMetersEvenly()
+            }
         } label: {
             Text(style.displayName)
                 .font(.subheadline.weight(.semibold))
@@ -471,28 +481,38 @@ struct WorkoutFormView: View {
     private func meterBinding(_ style: SwimStroke) -> Binding<String> {
         Binding(
             get: { strokeMeterTexts[style] ?? "" },
-            set: { strokeMeterTexts[style] = $0 }
+            set: { newValue in
+                strokeMeterTexts[style] = newValue
+                strokeMetersManual = true
+            }
         )
     }
 
     // MARK: - 逻辑
 
     /// 多泳姿的米数按总距离均分（余数给排在前面的泳姿）
-    private func splitStrokeMetersEvenly() {
-        let list = orderedStrokes
-        guard list.count > 1, let total = distanceValue, total > 0 else { return }
+    private static func evenStrokeMeters(for list: [SwimStroke], total: Int) -> [SwimStroke: Int] {
+        guard list.count > 1, total > 0 else { return [:] }
         let base = total / list.count
         let remainder = total % list.count
-        for (index, style) in list.enumerated() {
-            strokeMeterTexts[style] = "\(base + (index < remainder ? 1 : 0))"
-        }
+        return Dictionary(uniqueKeysWithValues: list.enumerated().map { index, style in
+            (style, base + (index < remainder ? 1 : 0))
+        })
     }
 
-    /// 总距离改动时米数原本与旧距离是对齐的（均分状态）就跟着重分；手动改过的不动，保存时校验
-    private func syncStrokeMeters(from oldTotal: Int?, to newTotal: Int?) {
-        guard orderedStrokes.count > 1, let newTotal, newTotal > 0 else { return }
-        let sum = strokeMeterSum
-        guard sum == 0 || sum == oldTotal || oldTotal == nil else { return }
+    private func splitStrokeMetersEvenly() {
+        guard let total = distanceValue else { return }
+        let meters = Self.evenStrokeMeters(for: orderedStrokes, total: total)
+        guard !meters.isEmpty else { return }
+        for (style, value) in meters {
+            strokeMeterTexts[style] = "\(value)"
+        }
+        strokeMetersManual = false
+    }
+
+    /// 总距离改动时米数还处于均分状态就跟着重分；手动改过的不动，保存时校验
+    private func syncStrokeMeters(to newTotal: Int?) {
+        guard orderedStrokes.count > 1, let newTotal, newTotal > 0, !strokeMetersManual else { return }
         splitStrokeMetersEvenly()
     }
 
@@ -505,43 +525,54 @@ struct WorkoutFormView: View {
         }
     }
 
+    /// 已填分段各行对应的距离：合并出的尾行可能不足一格（总距离不是格长的整数倍时），其余都是整格
+    private static func splitDistances(count: Int, unit: Int, total: Int?) -> [Int] {
+        guard count > 0 else { return [] }
+        guard let total, total > 0, total > (count - 1) * unit, total <= count * unit else {
+            return Array(repeating: unit, count: count)
+        }
+        return Array(repeating: unit, count: count - 1) + [total - (count - 1) * unit]
+    }
+
     /// 切换分段长度：已填的用时按新粒度合并或均分（有无效输入时只调整行数）
     private func changeGranularity(from oldUnit: Int, to newUnit: Int) {
         let parsed = splitTexts.map(Self.parseSeconds)
         if !splitTexts.isEmpty, parsed.allSatisfy({ $0 != nil }) {
-            let current = parsed.map { SwimSplit(distanceMeters: oldUnit, seconds: $0 ?? 0) }
+            let seconds = parsed.map { $0 ?? 0 }
+            let distances = Self.splitDistances(count: seconds.count, unit: oldUnit, total: distanceValue)
+            let current = zip(distances, seconds).map { SwimSplit(distanceMeters: $0, seconds: $1) }
             if let blocks = SplitGranularity.aggregated(current, to: newUnit) {
                 splitTexts = blocks.map { Self.trimmedText($0) }
             } else if newUnit < oldUnit, oldUnit % newUnit == 0 {
-                // 更细的粒度拆不开原值，按段长均分
-                let ratio = oldUnit / newUnit
+                // 更细的粒度拆不开原值，按每段实际能拆出的份数均分（尾段不足一格时只拆一份，不能凭空多出时间）
                 splitTexts = current.flatMap { split in
-                    Array(repeating: Self.trimmedText(SwimSplit(distanceMeters: newUnit, seconds: split.seconds / Double(ratio))), count: ratio)
+                    let pieces = max(1, split.distanceMeters / newUnit)
+                    return Array(repeating: Self.trimmedText(SwimSplit(distanceMeters: newUnit, seconds: split.seconds / Double(pieces))), count: pieces)
                 }
             }
         }
         resizeSplits()
     }
 
-    /// 编辑既有训练时把原来的段前休息与收尾休息带到保存结果上（粒度相同按下标对齐，变了先折算）
+    /// 编辑既有训练时把原来的段前休息与收尾休息带到保存结果上：
+    /// 段前休息按累计距离相同的原分段对齐（改距离或粒度后行数变了也尽量保留），收尾休息沿用自动组合的口径
     private func restoredRestSeconds(for splits: inout [SwimSplit]) -> Double {
         guard let original = editing?.splits, !original.isEmpty else { return 0 }
-        let template: [SwimSplit]?
-        if original.allSatisfy({ $0.distanceMeters == splitGranularity }) {
-            template = original
-        } else {
-            template = SplitGranularity.aggregated(original, to: splitGranularity)
+        var restsByOffset: [Int: Double] = [:]
+        var offset = 0
+        for split in original {
+            if let rest = split.restSecondsBefore { restsByOffset[offset] = rest }
+            offset += split.distanceMeters
         }
-        guard let template, template.count == splits.count else { return 0 }
         var rest = 0.0
         for index in splits.indices {
-            splits[index].restSecondsBefore = template[index].restSecondsBefore
-            rest += template[index].restSecondsBefore ?? 0
+            guard let value = restsByOffset[index * splitGranularity] else { continue }
+            splits[index].restSecondsBefore = value
+            rest += value
         }
-        let swim = original.reduce(0) { $0 + $1.seconds }
-        let rests = original.reduce(0) { $0 + ($1.restSecondsBefore ?? 0) }
-        let tail = (editing?.durationSeconds ?? 0) - swim - rests
-        return rest + (tail >= SplitGranularity.restThresholdSeconds ? tail : 0)
+        let tail = SwimSetCalculator.sets(from: original, durationSeconds: editing?.durationSeconds ?? 0)
+            .last?.restAfterSeconds ?? 0
+        return rest + tail
     }
 
     private func save() {

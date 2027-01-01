@@ -29,7 +29,7 @@ enum HealthWorkoutMapper {
         let lapLength = Double(totalDistance) / Double(laps.count)
         guard lapLength > 0 else { return [] }
 
-        if let native = [25, 50, 100].first(where: { abs(lapLength - Double($0)) < 0.01 }) {
+        if let native = SplitGranularity.all.first(where: { abs(lapLength - Double($0)) < 0.01 }) {
             return laps.enumerated().map { index, lap in
                 SwimSplit(distanceMeters: native, seconds: lap.duration, restSecondsBefore: rest(before: lap, after: index > 0 ? laps[index - 1] : nil))
             }

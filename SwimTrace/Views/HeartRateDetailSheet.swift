@@ -7,32 +7,18 @@ struct HeartRateDetailSheet: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    private struct Point: Identifiable {
-        let id: Int
-        let date: Date
-        let bpm: Int
-    }
-
-    private var points: [Point] {
-        workout.heartRateSamples.enumerated().map { index, sample in
-            Point(id: index, date: workout.date.addingTimeInterval(sample.elapsedSeconds), bpm: sample.bpm)
-        }
-    }
-
-    private var stats: HeartRateZoneStats? {
-        HeartRateZoneStats(samples: workout.heartRateSamples, durationSeconds: workout.durationSeconds)
-    }
-
-    /// 与训练详情卡同一口径：优先记录的均值，没有就取样本均值
-    private var averageHeartRate: Int {
-        if let average = workout.averageHeartRate { return average }
-        let samples = workout.heartRateSamples
-        guard !samples.isEmpty else { return 0 }
-        return Int((Double(samples.reduce(0) { $0 + $1.bpm }) / Double(samples.count)).rounded())
+    /// 心率点与时间轴同训练详情卡、分享海报共用一份取数
+    private var data: HeartRateChartData {
+        HeartRateChartData(workout: workout)
     }
 
     var body: some View {
-        ScrollView {
+        // 取数与分区一次算好，别在图表与标题里重复构造
+        let data = self.data
+        let stats = HeartRateZoneStats(samples: workout.heartRateSamples, durationSeconds: workout.durationSeconds)
+        // 与训练详情卡同一口径：优先记录的均值，没有就取样本均值
+        let averageHeartRate = Int(data.average.rounded())
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("平均心率")
@@ -48,7 +34,7 @@ struct HeartRateDetailSheet: View {
                 }
                 Hairline()
                     .padding(.top, 18)
-                chartBlock
+                chartBlock(data: data, stats: stats, averageHeartRate: averageHeartRate)
                     .padding(.top, 18)
                 if let stats {
                     zoneList(stats)
@@ -81,11 +67,11 @@ struct HeartRateDetailSheet: View {
         .presentationDragIndicator(.visible)
     }
 
-    private var chartBlock: some View {
+    private func chartBlock(data: HeartRateChartData, stats: HeartRateZoneStats?, averageHeartRate: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("心率")
                 .font(.title3.weight(.bold))
-            zoneChart
+            zoneChart(data: data, stats: stats, averageHeartRate: averageHeartRate)
                 .frame(height: 180)
             Text("平均 \(averageHeartRate) 次/分")
                 .font(.footnote.weight(.semibold))
@@ -95,8 +81,8 @@ struct HeartRateDetailSheet: View {
     }
 
     /// 每段心率一根细柱，按所属区间着色；右侧只标观测到的最低 / 最高心率
-    private var zoneChart: some View {
-        let points = points
+    private func zoneChart(data: HeartRateChartData, stats: HeartRateZoneStats?, averageHeartRate: Int) -> some View {
+        let points = data.points
         let values = points.map { Double($0.bpm) }
         let lo = values.min() ?? 0
         let hi = values.max() ?? 0
@@ -105,9 +91,8 @@ struct HeartRateDetailSheet: View {
         let domainLow = max(0, lo - pad)
         let domainHigh = hi + pad
         let average = Double(averageHeartRate)
-        let lastElapsed = workout.heartRateSamples.last?.elapsedSeconds ?? 0
-        let end = workout.date.addingTimeInterval(max(workout.durationSeconds, lastElapsed, 1))
-        let stats = self.stats
+        // 样本心率全相同时 lo == hi，只标一个刻度免得同一标签画两遍
+        let ticks = lo < hi ? [lo, hi] : [lo]
 
         return Chart {
             ForEach(points) { point in
@@ -126,9 +111,9 @@ struct HeartRateDetailSheet: View {
             }
         }
         .chartYScale(domain: domainLow...domainHigh)
-        .chartXScale(domain: workout.date...end)
+        .chartXScale(domain: data.start...data.end)
         .chartYAxis {
-            AxisMarks(position: .trailing, values: [lo, hi]) { value in
+            AxisMarks(position: .trailing, values: ticks) { value in
                 AxisValueLabel {
                     if let v = value.as(Double.self) {
                         Text("\(Int(v))")

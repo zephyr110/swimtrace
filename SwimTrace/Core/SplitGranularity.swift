@@ -30,24 +30,16 @@ enum SplitGranularity {
         guard meter > 0 else { return nil }
         guard splits.isEmpty || isAvailable(splits, for: meter) else { return nil }
         var result: [SwimSplit] = []
-        var current: SwimSplit?
         for split in splits {
             let rested = respectRest && (split.restSecondsBefore ?? 0) >= restThresholdSeconds
-            if let block = current, rested || block.distanceMeters + split.distanceMeters > meter {
-                result.append(block)
-                current = nil
-            }
-            if current == nil {
-                current = SwimSplit(distanceMeters: 0, seconds: 0, restSecondsBefore: split.restSecondsBefore)
-            }
-            current!.distanceMeters += split.distanceMeters
-            current!.seconds += split.seconds
-            if current!.distanceMeters == meter {
-                result.append(current!)
-                current = nil
+            let canMerge = !rested && !result.isEmpty && result[result.count - 1].distanceMeters + split.distanceMeters <= meter
+            if canMerge {
+                result[result.count - 1].distanceMeters += split.distanceMeters
+                result[result.count - 1].seconds += split.seconds
+            } else {
+                result.append(SwimSplit(distanceMeters: split.distanceMeters, seconds: split.seconds, restSecondsBefore: split.restSecondsBefore))
             }
         }
-        if let current { result.append(current) }
         return result
     }
 
@@ -70,5 +62,23 @@ extension SwimSplit {
     /// 折算到每 meter 米的用时：不足 meter 米的尾段按比例外推，跨段长比较都用它
     func normalizedSeconds(per meter: Int) -> Double {
         seconds * Double(meter) / Double(max(1, distanceMeters))
+    }
+}
+
+extension SwimSet {
+    /// 折算到每 meter 米的用时：与分段共用同一归一化口径
+    func normalizedSeconds(per meter: Int) -> Double {
+        seconds * Double(meter) / Double(max(1, distanceMeters))
+    }
+}
+
+extension Array where Element == SwimSplit {
+    /// 分段表的距离列：每段的累计距离（50 米、100 米…，同健身 App 的 Distance 列）
+    var cumulativeDistanceRows: [(distance: Int, split: SwimSplit)] {
+        var total = 0
+        return map { split in
+            total += split.distanceMeters
+            return (total, split)
+        }
     }
 }

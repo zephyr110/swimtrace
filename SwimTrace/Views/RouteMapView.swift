@@ -145,11 +145,9 @@ struct RouteMapView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            InteractiveRouteMap(route: workout.route, region: region, endpoint: .pins, interactionModes: [.zoom])
+            InteractiveRouteMap(route: workout.route, region: region, endpoint: .pins, interactionModes: [.zoom], onTap: { showExpanded = true })
                 .frame(height: 240)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .onTapGesture { showExpanded = true }
             WeatherStrip(weather: WorkoutWeather(workout: workout))
         }
         .sheet(isPresented: $showExpanded) {
@@ -173,6 +171,8 @@ struct InteractiveRouteMap: View {
     var interactionModes: MapInteractionModes = [.pan, .zoom]
     /// 相机变化时回报当前可见区域（分享时按当前取景渲染）
     var onRegionChange: ((MKCoordinateRegion) -> Void)? = nil
+    /// 轻触地图的回调（挂在包装外的 SwiftUI tap 会被 MKMapView 吞掉，得走 UIKit 手势）
+    var onTap: (() -> Void)? = nil
 
     @State private var visibleRect: MKMapRect?
 
@@ -181,13 +181,15 @@ struct InteractiveRouteMap: View {
         region: MKCoordinateRegion,
         endpoint: RouteEndpointStyle = .pins,
         interactionModes: MapInteractionModes = [.pan, .zoom],
-        onRegionChange: ((MKCoordinateRegion) -> Void)? = nil
+        onRegionChange: ((MKCoordinateRegion) -> Void)? = nil,
+        onTap: (() -> Void)? = nil
     ) {
         self.route = route
         self.region = region
         self.endpoint = endpoint
         self.interactionModes = interactionModes
         self.onRegionChange = onRegionChange
+        self.onTap = onTap
     }
 
     var body: some View {
@@ -195,7 +197,8 @@ struct InteractiveRouteMap: View {
             RouteMapCanvas(
                 region: region,
                 allowsPan: interactionModes.contains(.pan),
-                allowsZoom: interactionModes.contains(.zoom)
+                allowsZoom: interactionModes.contains(.zoom),
+                onTap: onTap
             ) { rect, visibleRegion in
                 visibleRect = rect
                 onRegionChange?(visibleRegion)
@@ -223,6 +226,7 @@ private struct RouteMapCanvas: UIViewRepresentable {
     let region: MKCoordinateRegion
     let allowsPan: Bool
     let allowsZoom: Bool
+    let onTap: (() -> Void)?
     let onCameraChange: (MKMapRect, MKCoordinateRegion) -> Void
 
     func makeUIView(context: Context) -> MKMapView {
@@ -232,11 +236,15 @@ private struct RouteMapCanvas: UIViewRepresentable {
         map.isPitchEnabled = false
         map.isZoomEnabled = allowsZoom
         map.isScrollEnabled = allowsPan
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap))
+        tap.cancelsTouchesInView = false
+        map.addGestureRecognizer(tap)
         return map
     }
 
     func updateUIView(_ map: MKMapView, context: Context) {
         context.coordinator.onCameraChange = onCameraChange
+        context.coordinator.onTap = onTap
         map.isZoomEnabled = allowsZoom
         map.isScrollEnabled = allowsPan
         // 拿到非零尺寸后只设一次初始取景，之后不再重置，免得吞掉用户的缩放
@@ -247,18 +255,24 @@ private struct RouteMapCanvas: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onCameraChange: onCameraChange)
+        Coordinator(onCameraChange: onCameraChange, onTap: onTap)
     }
 
     final class Coordinator: NSObject, MKMapViewDelegate {
         var onCameraChange: (MKMapRect, MKCoordinateRegion) -> Void
+        var onTap: (() -> Void)?
         var didApplyInitialRegion = false
         private var pendingRect = MKMapRect.null
         private var pendingRegion: MKCoordinateRegion?
         private var isDeliveryScheduled = false
 
-        init(onCameraChange: @escaping (MKMapRect, MKCoordinateRegion) -> Void) {
+        init(onCameraChange: @escaping (MKMapRect, MKCoordinateRegion) -> Void, onTap: (() -> Void)?) {
             self.onCameraChange = onCameraChange
+            self.onTap = onTap
+        }
+
+        @objc func handleTap() {
+            onTap?()
         }
 
         /// 连续缩放时每帧回调；攒到下一个 runloop 再回传，避开 updateUIView 里设状态
