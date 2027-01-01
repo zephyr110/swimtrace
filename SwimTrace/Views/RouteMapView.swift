@@ -124,27 +124,7 @@ enum MapProjection {
     }
 }
 
-/// 地图右上角的玻璃圆钮：展开大窗（公开水域轨迹地图用）
-struct ExpandMapButton: View {
-    /// 展开箭头的斜向：默认“左上-右下”，横渡卡用“右上-左下”
-    var symbol: String = "arrow.up.left.and.arrow.down.right"
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("展开地图")
-    }
-}
-
-/// 训练详情里的公开水域轨迹地图：静态取景 + 发光轨迹，点按弹出可拖动的大图
+/// 训练详情里的公开水域轨迹地图：静态取景 + 发光轨迹，轻触卡片弹出可拖动的大图
 struct RouteMapView: View {
     let workout: SwimWorkout
     @State private var showExpanded = false
@@ -165,10 +145,6 @@ struct RouteMapView: View {
         }
         .frame(height: 240)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(alignment: .topTrailing) {
-            ExpandMapButton { showExpanded = true }
-                .padding(10)
-        }
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .onTapGesture { showExpanded = true }
         .sheet(isPresented: $showExpanded) {
