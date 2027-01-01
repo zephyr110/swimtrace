@@ -103,6 +103,22 @@ enum DebugSeeder {
 
         // 天气单独用一个随机流，不打乱配速、心率一直用的那条随机序列
         var weatherRng = SeededRandom(seed: 20261231)
+        // 训练后回落同理单独一条，避免改动既有种子的配速与心率
+        var recoveryRng = SeededRandom(seed: 20270101)
+
+        /// 合成训练后心率回落：3 分钟窗口内每 12 秒一点，从结束时心率按指数衰减向六成多回落
+        func postWorkoutSeries(endingAt endBpm: Int) -> [HeartRateSample] {
+            let rest = Double(endBpm) * 0.62
+            var samples: [HeartRateSample] = []
+            var t = 0.0
+            while t < PostWorkoutHeartRate.window {
+                let decay = (Double(endBpm) - rest) * exp(-t / 150) + rest
+                let bpm = decay + recoveryRng.double(-2.5...2.5)
+                samples.append(HeartRateSample(elapsedSeconds: t, bpm: max(40, Int(bpm.rounded()))))
+                t += 12
+            }
+            return samples
+        }
 
         func makeWorkout(
             daysAgo: Int,
@@ -150,6 +166,7 @@ enum DebugSeeder {
             let startDate = date(daysAgo: daysAgo, hour: rng.int(7...19))
             let heartRate = baseHeartRate(stroke) + rng.int(-5...5)
             let kcal = Int((duration / 60 * rng.double(8.5...11.5)).rounded())
+            let heartRatePoints = heartRateSeries(average: heartRate, duration: duration)
             return SwimWorkout(
                 id: id ?? UUID(),
                 date: startDate,
@@ -161,7 +178,8 @@ enum DebugSeeder {
                 strokeMeters: strokeMeters,
                 splits: splits,
                 poolVenue: venue,
-                heartRateSamples: heartRateSeries(average: heartRate, duration: duration),
+                heartRateSamples: heartRatePoints,
+                postWorkoutHeartRateSamples: postWorkoutSeries(endingAt: heartRatePoints.last?.bpm ?? heartRate),
                 strokeCount: strokeCount,
                 averageHeartRate: heartRate,
                 activeEnergyKcal: kcal,
@@ -286,6 +304,7 @@ enum DebugSeeder {
                 elapsedSeconds: lakeDuration * Double(index) / Double(routeCount)
             )
         }
+        let lakeHeartRate = heartRateSeries(average: 142, duration: lakeDuration)
         context.insert(
             SwimWorkout(
                 id: UUID(uuidString: "00000000-0000-0000-0000-000000000099") ?? UUID(),
@@ -297,7 +316,8 @@ enum DebugSeeder {
                 splits: [],
                 isOpenWater: true,
                 route: lakeRouteTimed,
-                heartRateSamples: heartRateSeries(average: 142, duration: lakeDuration),
+                heartRateSamples: lakeHeartRate,
+                postWorkoutHeartRateSamples: postWorkoutSeries(endingAt: lakeHeartRate.last?.bpm ?? 142),
                 strokeCount: Int((Double(lakeDistance) / 25 * 17 * 0.95).rounded()),
                 averageHeartRate: 142,
                 activeEnergyKcal: Int((lakeDuration / 60 * 10.5).rounded()),

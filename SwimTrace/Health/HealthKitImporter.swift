@@ -56,7 +56,11 @@ final class HealthKitImporter {
         var heartRateSamples: [HeartRateRawSample] = []
         if let earliest = hkWorkouts.map(\.startDate).min(), let latest = hkWorkouts.map(\.endDate).max() {
             temperatureSamples = (try? await fetchWaterTemperatures(from: earliest, to: latest)) ?? []
-            heartRateSamples = (try? await fetchHeartRates(from: earliest, to: latest)) ?? []
+            // 心率多取训练结束后的一个回落窗口，供“体能训练后心率”用
+            heartRateSamples = (try? await fetchHeartRates(
+                from: earliest,
+                to: latest.addingTimeInterval(PostWorkoutHeartRate.window)
+            )) ?? []
         }
 
         let existing = Set(try context.fetch(FetchDescriptor<SwimWorkout>()).compactMap(\.healthKitUUID))
@@ -232,6 +236,9 @@ final class HealthKitImporter {
             isOpenWater: isOpenWater,
             heartRateSamples: HealthWorkoutMapper.heartRateSeries(
                 of: heartRateSamples, from: hk.startDate, to: hk.endDate
+            ),
+            postWorkoutHeartRateSamples: HealthWorkoutMapper.postWorkoutHeartRateSeries(
+                of: heartRateSamples, from: hk.endDate
             ),
             strokeCount: metrics.strokeCount,
             averageHeartRate: metrics.averageHeartRate,

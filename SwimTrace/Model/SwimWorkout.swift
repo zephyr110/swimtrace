@@ -29,6 +29,8 @@ final class SwimWorkout {
     var poolVenue: PoolVenue?
     /// 训练过程心率采样（Apple 健康导入与演示数据有，手动录入为空）
     var heartRateSamples: [HeartRateSample] = []
+    /// 训练后心率回落采样，elapsedSeconds 相对训练结束（Apple 健康导入与演示数据有，手动录入为空）
+    var postWorkoutHeartRateSamples: [HeartRateSample] = []
     /// 进阶指标（可空）：划水次数 / 平均心率（次/分）/ 动态千卡 / 水温 / 气温（°C）
     var strokeCount: Int?
     var averageHeartRate: Int?
@@ -58,6 +60,7 @@ final class SwimWorkout {
         route: [SwimRoutePoint] = [],
         poolVenue: PoolVenue? = nil,
         heartRateSamples: [HeartRateSample] = [],
+        postWorkoutHeartRateSamples: [HeartRateSample] = [],
         strokeCount: Int? = nil,
         averageHeartRate: Int? = nil,
         activeEnergyKcal: Int? = nil,
@@ -89,6 +92,7 @@ final class SwimWorkout {
         self.route = route
         self.poolVenue = poolVenue
         self.heartRateSamples = heartRateSamples
+        self.postWorkoutHeartRateSamples = postWorkoutHeartRateSamples
         self.strokeCount = strokeCount
         self.averageHeartRate = averageHeartRate
         self.activeEnergyKcal = activeEnergyKcal

@@ -164,4 +164,21 @@ final class HealthWorkoutMapperTests: XCTestCase {
         let few = (0..<5).map { HeartRateRawSample(start: Date(timeIntervalSince1970: Double($0)), bpm: 130) }
         XCTAssertEqual(HealthWorkoutMapper.heartRateSeries(of: few, from: start, to: end, maxCount: 5).count, 5)
     }
+
+    func testPostWorkoutHeartRateSeriesUsesRecoveryWindow() {
+        let end = Date(timeIntervalSince1970: 10_000)
+        let samples = [
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 9_900), bpm: 150),   // 训练中，排除
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 10_000), bpm: 141),  // 左闭，计入
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 10_030), bpm: 10),   // 越界值，剔除
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 10_060), bpm: 135),
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 10_180), bpm: 111)   // 3 分钟窗口右开，排除
+        ]
+        let series = HealthWorkoutMapper.postWorkoutHeartRateSeries(of: samples, from: end)
+        XCTAssertEqual(series, [
+            HeartRateSample(elapsedSeconds: 0, bpm: 141),
+            HeartRateSample(elapsedSeconds: 60, bpm: 135)
+        ])
+        XCTAssertTrue(HealthWorkoutMapper.postWorkoutHeartRateSeries(of: [], from: end).isEmpty)
+    }
 }
