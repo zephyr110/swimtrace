@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 小卡 2/3「月目标 / 年目标」：半环进度条，环心完成度与剩余天数，环下当前/目标里程
+/// 小卡 2/3「月目标 / 年目标」：开口进度环绕环心完成度与剩余天数，开口处放当前/目标里程
 struct GoalWidgetContent: View {
     let model: WidgetRenderModel
     let period: GoalPeriod
@@ -27,17 +27,22 @@ struct GoalWidgetContent: View {
     var body: some View {
         let progress = model.progress(for: period)
         let color = Self.color(for: period)
-        VStack(spacing: 0) {
-            ZStack(alignment: .top) {
-                WidgetSemiRingProgress(fraction: progress.fraction, color: color, width: Self.ringWidth, lineWidth: Self.lineWidth)
+        ZStack {
+            WidgetOpenArcRing(
+                fraction: progress.isSet ? progress.fraction : 0,
+                color: color,
+                width: Self.ringWidth,
+                lineWidth: Self.lineWidth
+            )
+            VStack(spacing: 0) {
                 center(progress, color: color)
-                    .padding(.top, 24)
+                    .padding(.top, 26)
+                Spacer(minLength: 4)
+                titleRow(color)
+                valueRow(progress, color: color)
+                    .padding(.top, 3)
             }
-            .frame(height: 84)
-            Spacer(minLength: 0)
-            titleRow(color)
-            valueRow(progress)
-                .padding(.top, 3)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .ignore)
@@ -91,11 +96,11 @@ struct GoalWidgetContent: View {
         }
     }
 
-    private func valueRow(_ progress: GoalProgress) -> some View {
+    private func valueRow(_ progress: GoalProgress, color: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(SwimFormat.meters(progress.currentMeters))
                 .font(.metric(19))
-                .foregroundStyle(.white)
+                .foregroundStyle(color)
             if progress.isSet {
                 Text("/ \(SwimFormat.meters(progress.goalMeters)) 米")
                     .font(.system(size: 12, weight: .semibold))

@@ -249,20 +249,28 @@ final class WidgetRenderModelTests: XCTestCase {
         XCTAssertEqual(rebuilt[0].durationSeconds, 2400, accuracy: 0.001)
     }
 
-    // MARK: - 半环分段
+    // MARK: - 圆弧几何
 
-    func testSemiRingSegmentsLeaveGapsAndStayInUpperHalf() {
-        let segments = WidgetSemiRing.segments(midDiameter: 123, lineWidth: 11, gap: 4)
-        XCTAssertEqual(segments.count, 3)
-        XCTAssertEqual(segments[0].lowerBound, 0.5, accuracy: 0.0001)
-        XCTAssertEqual(segments[2].upperBound, 1.0, accuracy: 0.0001)
-        for index in 0..<2 {
-            XCTAssertLessThan(segments[index].upperBound, segments[index + 1].lowerBound)
+    func testTriArcGeometryLeavesBottomOpenAndTailsFollowBrightArcs() {
+        // 三段弧（上、右、左）：亮弧等长，尾轨紧接亮弧顺时针端
+        for index in 0..<3 {
+            let brightStart = WidgetArcGeometry.triBrightStart(index)
+            let tailStart = WidgetArcGeometry.triTailStart(index)
+            XCTAssertEqual(tailStart, brightStart + WidgetArcGeometry.triBrightSpan, accuracy: 0.001)
         }
-        // 每段等长
-        XCTAssertEqual(segments[0].upperBound - segments[0].lowerBound, segments[1].upperBound - segments[1].lowerBound, accuracy: 0.0001)
-        // 段间中心线间隔 = 视觉缝 + 线宽
-        let centerGap = (segments[1].lowerBound - segments[0].upperBound) * .pi * 123
-        XCTAssertEqual(centerGap, 4 + 11, accuracy: 0.05)
+        // 顶部段（含尾轨）在右侧段亮弧开始前收住；左右两段都止于下半圆之前，底部敞开
+        let topEnd = WidgetArcGeometry.triTailStart(0) + WidgetArcGeometry.triTailSpan
+        XCTAssertLessThan(topEnd, WidgetArcGeometry.triBrightStart(1))
+        XCTAssertLessThan(WidgetArcGeometry.triTailStart(1) + WidgetArcGeometry.triTailSpan, 180)
+        XCTAssertGreaterThan(WidgetArcGeometry.triBrightStart(2), 180)
+    }
+
+    func testOpenRingIsSymmetricAboutTopWithBottomOpening() {
+        let start = WidgetArcGeometry.openStart
+        let end = start + WidgetArcGeometry.openSweep
+        // 起点在左下、终点在右下，关于正上方对称
+        XCTAssertEqual(start - 360, -(end - 360), accuracy: 0.001)
+        // 底部开口 = 360° − 扫过角度
+        XCTAssertEqual(start - (end - 360), 360 - WidgetArcGeometry.openSweep, accuracy: 0.001)
     }
 }

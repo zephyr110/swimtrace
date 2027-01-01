@@ -49,7 +49,7 @@ struct MonthGoalWidget: Widget {
             GoalWidgetEntryView(entry: entry, period: .month, emptyTitle: "本月目标")
         }
         .configurationDisplayName("本月目标")
-        .description("本月里程目标的半环进度与剩余天数。")
+        .description("本月里程目标的开口环进度与剩余天数。")
         .supportedFamilies([.systemSmall])
     }
 }
@@ -62,7 +62,7 @@ struct YearGoalWidget: Widget {
             GoalWidgetEntryView(entry: entry, period: .year, emptyTitle: "今年目标")
         }
         .configurationDisplayName("今年目标")
-        .description("今年里程目标的半环进度与剩余天数。")
+        .description("今年里程目标的开口环进度与剩余天数。")
         .supportedFamilies([.systemSmall])
     }
 }
