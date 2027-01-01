@@ -196,21 +196,17 @@ struct WorkoutDetailView: View {
         .padding(.horizontal, 4)
     }
 
-    /// 头部左侧泳姿徽标：泳池蓝紫渐变 / 公开水域青蓝渐变
+    /// 头部左侧泳姿徽标：深色圆底 + 泳姿色图标（同分享海报页头徽标）
     private var kindMedallion: some View {
-        let colors = workout.isOpenWater
-            ? [Theme.standCyan, Theme.metricDistance]
-            : [Theme.metricDistance, Theme.metricPool]
+        let color = Theme.strokeColor(workout.stroke)
         return ZStack {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle()
+                .fill(color.opacity(0.22))
             Image(systemName: workout.isOpenWater ? "figure.open.water.swim" : "figure.pool.swim")
-                .font(.system(size: 21, weight: .bold))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(color)
         }
         .frame(width: 46, height: 46)
-        .shadow(color: colors[0].opacity(0.35), radius: 8, y: 3)
         .accessibilityHidden(true)
     }
 
