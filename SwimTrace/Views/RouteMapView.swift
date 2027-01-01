@@ -102,6 +102,15 @@ enum MapProjection {
         )
     }
 
+    /// viewPoint 的逆：视图坐标 → 坐标（拖拽落点用）
+    static func coordinate(for viewPoint: CGPoint, in rect: MKMapRect, size: CGSize) -> CLLocationCoordinate2D {
+        let point = MKMapPoint(
+            x: rect.origin.x + viewPoint.x / size.width * rect.size.width,
+            y: rect.origin.y + viewPoint.y / size.height * rect.size.height
+        )
+        return point.coordinate
+    }
+
     static func mercatorY(_ latitude: Double) -> Double {
         log(tan(.pi / 4 + latitude * .pi / 360)) * 180 / .pi
     }

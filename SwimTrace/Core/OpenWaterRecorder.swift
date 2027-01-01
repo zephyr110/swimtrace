@@ -17,6 +17,8 @@ final class OpenWaterRecorder: NSObject, CLLocationManagerDelegate {
     private(set) var route: [SwimRoutePoint] = []
     private(set) var elapsedSeconds: Double = 0
     private(set) var currentCoordinate: CLLocationCoordinate2D?
+    /// 每收到一次定位 +1：坐标不是 Equatable，视图靠它感知定位更新
+    private(set) var locationUpdateCount = 0
     private(set) var startedAt: Date?
 
     var distanceMeters: Int { RouteCalculator.distanceMeters(of: route) }
@@ -27,6 +29,7 @@ final class OpenWaterRecorder: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var lastAccepted: CLLocation?
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var pendingStart = false
+    @ObservationIgnored private var pendingPreview = false
 
     override init() {
         super.init()
@@ -52,6 +55,41 @@ final class OpenWaterRecorder: NSObject, CLLocationManagerDelegate {
             phase = .denied
         }
     }
+
+    /// 待机时取一次当前位置给地图自动取景（不开始计时）；未决定授权时顺手弹授权
+    func previewLocation() {
+        guard phase == .idle else { return }
+        switch manager.authorizationStatus {
+        case .notDetermined:
+            pendingPreview = true
+            manager.requestWhenInUseAuthorization()
+        case .authorizedWhenInUse, .authorizedAlways:
+            manager.requestLocation()
+        default:
+            phase = .denied
+        }
+    }
+
+    /// 手动挪起点（修正起点 GPS 漂移），距离随之重算
+    func moveStart(to coordinate: CLLocationCoordinate2D) {
+        guard !route.isEmpty else { return }
+        route[0].latitude = coordinate.latitude
+        route[0].longitude = coordinate.longitude
+    }
+
+    /// 手动挪终点；记录中下一个定位点会从实际位置接着续写
+    func moveEnd(to coordinate: CLLocationCoordinate2D) {
+        guard route.count > 1 else { return }
+        route[route.count - 1].latitude = coordinate.latitude
+        route[route.count - 1].longitude = coordinate.longitude
+    }
+
+    #if DEBUG
+    /// 单测用：不经过定位直接注入轨迹
+    func setRouteForTesting(_ points: [SwimRoutePoint]) {
+        route = points
+    }
+    #endif
 
     func pause() {
         guard phase == .recording else { return }
@@ -95,6 +133,7 @@ final class OpenWaterRecorder: NSObject, CLLocationManagerDelegate {
         elapsedBase = 0
         elapsedSeconds = 0
         lastAccepted = nil
+        pendingPreview = false
         let now = Date()
         segmentStart = now
         startedAt = now
@@ -126,9 +165,13 @@ final class OpenWaterRecorder: NSObject, CLLocationManagerDelegate {
             if pendingStart, phase == .idle {
                 pendingStart = false
                 begin()
+            } else if pendingPreview, phase == .idle {
+                pendingPreview = false
+                manager.requestLocation()
             }
         case .denied, .restricted:
             pendingStart = false
+            pendingPreview = false
             if phase == .idle { phase = .denied }
         default:
             break
@@ -138,6 +181,7 @@ final class OpenWaterRecorder: NSObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let latest = locations.last else { return }
         currentCoordinate = latest.coordinate
+        locationUpdateCount += 1
         guard phase == .recording else { return }
         for location in locations {
             // 水平精度差的点直接丢弃，避免轨迹里出现锯齿
@@ -154,5 +198,9 @@ final class OpenWaterRecorder: NSObject, CLLocationManagerDelegate {
                 )
             )
         }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        // requestLocation 要求 delegate 实现此方法；单次定位失败静默忽略，后续更新自然恢复
     }
 }

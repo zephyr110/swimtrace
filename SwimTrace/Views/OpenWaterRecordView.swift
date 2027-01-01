@@ -10,18 +10,26 @@ struct OpenWaterRecordView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var recorder = OpenWaterRecorder()
-    @State private var camera: MapCameraPosition = .userLocation(fallback: .region(Self.fallbackRegion))
+    @State private var camera: MapCameraPosition = .region(Self.fallbackRegion)
+    /// 当前可见地图矩形（相机变化时更新），端点牌按它投影
+    @State private var visibleRect: MKMapRect?
     @State private var stroke: SwimStroke = .freestyle
     @State private var showFinishDialog = false
     @State private var showTooShortDialog = false
     @State private var showDiscardDialog = false
     @State private var didAutoStart = false
+    /// 相机跟随当前位置（点定位按钮开启，手动拖地图即解除）
+    @State private var followsUser = false
+    @State private var didInitialCenter = false
 
     /// 定位不可用时的兜底取景（西湖）
     private static let fallbackRegion = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 30.246, longitude: 120.144),
         span: MKCoordinateSpan(latitudeDelta: 0.03, longitudeDelta: 0.03)
     )
+
+    /// 定位到当前位置的取景跨度（约 550 米）
+    private static let locateSpan = MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)
 
     private var isActive: Bool {
         recorder.phase == .recording || recorder.phase == .paused
@@ -31,9 +39,14 @@ struct OpenWaterRecordView: View {
         NavigationStack {
             ZStack(alignment: .bottom) {
                 map
-                controlPanel
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                VStack(alignment: .trailing, spacing: 12) {
+                    if recorder.phase != .denied {
+                        locateButton
+                    }
+                    controlPanel
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
             }
             .background(Theme.background)
             .navigationTitle("公开水域记录")
@@ -66,10 +79,14 @@ struct OpenWaterRecordView: View {
             .onChange(of: recorder.route.count) { _, _ in
                 followRoute()
             }
+            .onChange(of: recorder.locationUpdateCount) { _, _ in
+                handleLocationUpdate()
+            }
             .onDisappear {
                 recorder.cancel()
             }
             .onAppear {
+                recorder.previewLocation()
                 guard DebugLaunch.autoStartsOpenWaterRecording, !didAutoStart else { return }
                 didAutoStart = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
@@ -81,33 +98,79 @@ struct OpenWaterRecordView: View {
 
     // MARK: - 地图
 
+    /// 地图 + 起/终牌覆盖层：Annotation 内容收不到拖动手势，端点牌改画在覆盖层上，
+    /// 位置按 onMapCameraChange 的可见矩形投影（同 InteractiveRouteMap）
     private var map: some View {
-        Map(position: $camera) {
-            UserAnnotation()
-            if recorder.route.count > 1 {
-                MapPolyline(coordinates: recorder.route.map(\.coordinate))
-                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-            }
-            if let start = recorder.route.first {
-                Annotation("", coordinate: start.coordinate, anchor: .bottomTrailing) {
-                    RoutePinLabel(text: "起", color: Theme.accent)
-                        .accessibilityLabel("起点")
+        GeometryReader { geo in
+            ZStack {
+                Map(position: $camera, interactionModes: [.pan, .zoom]) {
+                    UserAnnotation()
+                    if recorder.route.count > 1 {
+                        MapPolyline(coordinates: recorder.route.map(\.coordinate))
+                            .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                    }
+                }
+                .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+                .onMapCameraChange(frequency: .continuous) { context in
+                    visibleRect = context.rect
+                }
+
+                // 起点偏左上、终点偏右下：闭环轨迹两点重合也不互相遮挡
+                if let startPoint = projectedPoint(recorder.route.first?.coordinate, in: geo.size) {
+                    DraggableRoutePin(text: "起", color: Theme.accent, title: "起点") { drop in
+                        // 落点是牌子中心，锚点在牌子右下 11pt，松手后牌子才不跳
+                        let anchor = CGPoint(x: drop.x + 11, y: drop.y + 11)
+                        if let coordinate = mapCoordinate(anchor, in: geo.size) {
+                            recorder.moveStart(to: coordinate)
+                        }
+                    }
+                    .position(x: startPoint.x - 11, y: startPoint.y - 11)
+                }
+                if recorder.route.count > 1,
+                   let endPoint = projectedPoint(recorder.route.last?.coordinate, in: geo.size) {
+                    DraggableRoutePin(text: "终", color: Theme.exerciseGreen, title: "终点") { drop in
+                        let anchor = CGPoint(x: drop.x - 11, y: drop.y - 11)
+                        if let coordinate = mapCoordinate(anchor, in: geo.size) {
+                            recorder.moveEnd(to: coordinate)
+                        }
+                    }
+                    .position(x: endPoint.x + 11, y: endPoint.y + 11)
                 }
             }
-            if recorder.route.count > 1, let end = recorder.route.last {
-                Annotation("", coordinate: end.coordinate, anchor: .topLeading) {
-                    RoutePinLabel(text: "终", color: Theme.exerciseGreen)
-                        .accessibilityLabel("终点")
-                }
-            }
+            .coordinateSpace(.named("recordMap"))
         }
-        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .ignoresSafeArea(edges: .bottom)
     }
 
-    /// 轨迹变长时让相机跟住整个包围盒
+    private func projectedPoint(_ coordinate: CLLocationCoordinate2D?, in size: CGSize) -> CGPoint? {
+        guard let coordinate, let rect = visibleRect, rect.size.width > 0, rect.size.height > 0 else { return nil }
+        return MapProjection.viewPoint(for: coordinate, in: rect, size: size)
+    }
+
+    private func mapCoordinate(_ point: CGPoint, in size: CGSize) -> CLLocationCoordinate2D? {
+        guard let rect = visibleRect, rect.size.width > 0, size.width > 0, size.height > 0 else { return nil }
+        return MapProjection.coordinate(for: point, in: rect, size: size)
+    }
+
+    private var locateButton: some View {
+        Button {
+            locateUser()
+        } label: {
+            Image(systemName: "location.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .frame(width: 40, height: 40)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("回到当前位置")
+    }
+
+    /// 轨迹变长时让相机跟住整个包围盒；手动定位跟随时不抢
     private func followRoute() {
-        guard recorder.route.count > 1,
+        guard !followsUser,
+              recorder.route.count > 1,
               let box = RouteCalculator.boundingBox(of: recorder.route) else { return }
         let region = MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: box.centerLat, longitude: box.centerLon),
@@ -122,6 +185,45 @@ struct OpenWaterRecordView: View {
             withAnimation(.easeInOut(duration: 0.4)) {
                 camera = .region(region)
             }
+        }
+    }
+
+    /// 定位更新：待机时首次定位自动居中；跟随模式下持续跟住当前位置
+    private func handleLocationUpdate() {
+        guard let coordinate = recorder.currentCoordinate else { return }
+        if followsUser {
+            if camera.positionedByUser {
+                // 用户自己拖了地图，就别再拉回当前位置
+                followsUser = false
+            } else {
+                centerCamera(on: coordinate)
+            }
+            return
+        }
+        if !isActive, !didInitialCenter {
+            didInitialCenter = true
+            if !camera.positionedByUser { centerCamera(on: coordinate) }
+        }
+    }
+
+    private func centerCamera(on coordinate: CLLocationCoordinate2D) {
+        let region = MKCoordinateRegion(center: coordinate, span: Self.locateSpan)
+        if reduceMotion {
+            camera = .region(region)
+        } else {
+            withAnimation(.easeInOut(duration: 0.3)) {
+                camera = .region(region)
+            }
+        }
+    }
+
+    /// 定位按钮：重新取一次定位，把相机拉回当前位置并跟随
+    private func locateUser() {
+        UISelectionFeedbackGenerator().selectionChanged()
+        followsUser = true
+        if recorder.phase == .idle { recorder.previewLocation() }
+        if let coordinate = recorder.currentCoordinate {
+            centerCamera(on: coordinate)
         }
     }
 
@@ -306,5 +408,41 @@ struct OpenWaterRecordView: View {
     private func discard() {
         recorder.cancel()
         dismiss()
+    }
+}
+
+/// 可拖动的起 / 终标记：拖动中标记跟手，松手才把落点（recordMap 空间）交回
+private struct DraggableRoutePin: View {
+    let text: String
+    let color: Color
+    let title: String
+    let onDrop: (CGPoint) -> Void
+
+    @State private var isDragging = false
+    @State private var dragOffset: CGSize = .zero
+
+    var body: some View {
+        RoutePinLabel(text: text, color: color)
+            .scaleEffect(isDragging ? 1.25 : 1)
+            .animation(.spring(duration: 0.2), value: isDragging)
+            .offset(dragOffset)
+            .contentShape(Circle().inset(by: -11))
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .named("recordMap"))
+                    .onChanged { value in
+                        if !isDragging {
+                            isDragging = true
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        }
+                        dragOffset = value.translation
+                    }
+                    .onEnded { value in
+                        isDragging = false
+                        dragOffset = .zero
+                        onDrop(value.location)
+                    }
+            )
+            .accessibilityLabel(title)
+            .accessibilityHint("拖动调整位置")
     }
 }
