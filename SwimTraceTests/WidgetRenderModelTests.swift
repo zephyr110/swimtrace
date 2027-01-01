@@ -1,0 +1,242 @@
+import XCTest
+@testable import SwimTrace
+
+final class WidgetRenderModelTests: XCTestCase {
+    private let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        c.locale = Locale(identifier: "zh_CN")
+        c.firstWeekday = 2
+        return c
+    }()
+
+    private func date(_ y: Int, _ m: Int, _ d: Int, hour: Int = 9) -> Date {
+        calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
+    }
+
+    private func model(
+        workouts: [WorkoutSnapshot],
+        goals: WidgetGoals = WidgetGoals(weeklyMeters: 5000, monthlyMeters: 20000, yearlyMeters: 120000),
+        now: Date
+    ) -> WidgetRenderModel {
+        let snapshot = WidgetSnapshotBuilder.build(workouts: workouts, goals: goals, now: now, calendar: calendar)
+        return WidgetRenderModel(snapshot: snapshot, now: now, calendar: calendar)
+    }
+
+    private func workout(_ date: Date, meters: Int, seconds: Double = 1200, strokeCount: Int? = nil, heartRate: Int? = nil) -> WorkoutSnapshot {
+        WorkoutSnapshot(
+            id: UUID(),
+            date: date,
+            distanceMeters: meters,
+            durationSeconds: seconds,
+            splits: [],
+            strokeCount: strokeCount,
+            averageHeartRate: heartRate
+        )
+    }
+
+    // MARK: - 周期进度
+
+    func testPeriodProgressesUseDayTotals() {
+        // 2027-01-01（周五）：本周一 = 2026-12-28；去年 12 月里本周的训练也算进周目标
+        let now = date(2027, 1, 1, hour: 12)
+        let m = model(
+            workouts: [
+                workout(date(2026, 12, 28), meters: 600),
+                workout(date(2026, 12, 30), meters: 1500),
+                workout(date(2026, 12, 31), meters: 900),
+                workout(date(2027, 1, 1, hour: 7), meters: 2000, seconds: 2460, strokeCount: 1140, heartRate: 136),
+            ],
+            now: now
+        )
+        XCTAssertEqual(m.weekProgress.currentMeters, 5000)
+        XCTAssertEqual(m.weekProgress.fraction, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(m.monthProgress.currentMeters, 2000)
+        XCTAssertEqual(m.monthProgress.fraction, 0.1, accuracy: 0.0001)
+        XCTAssertEqual(m.yearProgress.currentMeters, 2000)
+        // 今年 365 天，1 月 1 日剩 365 天（含今天）
+        XCTAssertEqual(m.daysRemaining(in: m.yearProgress), 365)
+        XCTAssertEqual(m.daysRemaining(in: m.monthProgress), 31)
+    }
+
+    func testUnsetGoalHasZeroFractionAndReportsNotSet() {
+        let now = date(2026, 12, 31, hour: 12)
+        let m = model(workouts: [workout(now, meters: 2000)], goals: .zero, now: now)
+        XCTAssertFalse(m.monthProgress.isSet)
+        XCTAssertEqual(m.monthProgress.fraction, 0)
+        XCTAssertEqual(m.monthProgress.currentMeters, 2000)
+    }
+
+    // MARK: - 今日汇总
+
+    func testTodaySummaryAndPace() {
+        let now = date(2026, 12, 31, hour: 12)
+        let m = model(
+            workouts: [
+                workout(date(2026, 12, 30), meters: 1500),
+                workout(date(2026, 12, 31, hour: 7), meters: 2000, seconds: 2460, strokeCount: 1140, heartRate: 136),
+            ],
+            now: now
+        )
+        let today = m.today
+        XCTAssertEqual(today?.distanceMeters, 2000)
+        XCTAssertEqual(today?.strokeCount, 1140)
+        XCTAssertEqual(today?.averageHeartRate, 136)
+        XCTAssertEqual(m.todayPacePer100 ?? 0, 123, accuracy: 0.001)
+        XCTAssertEqual(SwimFormat.pace(m.todayPacePer100 ?? 0), "2:03")
+    }
+
+    func testTodayIsNilWhenNothingToday() {
+        let now = date(2026, 12, 31, hour: 12)
+        let m = model(workouts: [workout(date(2026, 12, 30), meters: 1500)], now: now)
+        XCTAssertNil(m.today)
+        XCTAssertNil(m.todayPacePer100)
+    }
+
+    // MARK: - 月历与月累计
+
+    func testMonthDurationSumsOnlyDaysInCurrentMonth() {
+        let now = date(2027, 1, 1, hour: 12)
+        let m = model(
+            workouts: [
+                workout(date(2026, 12, 30), meters: 1500, seconds: 1800),
+                workout(date(2026, 12, 31), meters: 900, seconds: 900),
+                workout(date(2027, 1, 1, hour: 7), meters: 2000, seconds: 2460),
+            ],
+            now: now
+        )
+        XCTAssertEqual(m.monthDurationSeconds, 2460, accuracy: 0.001)
+    }
+
+    func testMonthDaysBackfillDistanceAndCount() {
+        let now = date(2026, 12, 31, hour: 12)
+        let m = model(
+            workouts: [
+                workout(date(2026, 12, 30, hour: 9), meters: 1500),
+                workout(date(2026, 12, 30, hour: 18), meters: 500),
+                workout(date(2026, 12, 31, hour: 7), meters: 2000),
+                // 11 月的训练不在当月格子里
+                workout(date(2026, 11, 20), meters: 3000),
+            ],
+            now: now
+        )
+        let days = m.monthDays
+        // MonthGrid 带前置空白格，只数真实日期
+        XCTAssertEqual(days.filter { $0.date != nil }.count, 31)
+        let dec30 = days.first { $0.dayNumber == 30 }
+        XCTAssertEqual(dec30?.distanceMeters, 2000)
+        // 同一天两次训练：次数要回补成 2，不是还原快照误数的 1
+        XCTAssertEqual(dec30?.workoutCount, 2)
+        let dec31 = days.first { $0.dayNumber == 31 }
+        XCTAssertEqual(dec31?.distanceMeters, 2000)
+        XCTAssertEqual(dec31?.workoutCount, 1)
+        let dec29 = days.first { $0.dayNumber == 29 }
+        XCTAssertEqual(dec29?.distanceMeters, 0)
+        XCTAssertEqual(dec29?.workoutCount, 0)
+    }
+
+    // MARK: - 横渡状态
+
+    func testStraitStateUsesWidestReachableStrait() {
+        let now = date(2026, 12, 31, hour: 12)
+        let m = model(workouts: [workout(now, meters: 45000)], now: now)
+        let state = m.straitState
+        XCTAssertEqual(state?.strait.id, "molokai")
+        XCTAssertEqual(state?.crossing?.strait.id, "molokai")
+        XCTAssertEqual(state?.meters, 45000)
+        XCTAssertNil(state?.remainingMeters)
+    }
+
+    func testStraitStateFallsBackToFirstStraitBelowMinimum() {
+        let now = date(2026, 12, 31, hour: 12)
+        let m = model(workouts: [workout(now, meters: 300)], now: now)
+        let state = m.straitState
+        XCTAssertEqual(state?.strait.id, "bosphorus")
+        XCTAssertNil(state?.crossing)
+        XCTAssertEqual(state?.remainingMeters, 400)
+        XCTAssertEqual(state?.fraction ?? 0, 300.0 / 700.0, accuracy: 0.001)
+
+        let zero = model(workouts: [], now: now)
+        XCTAssertEqual(zero.straitState?.remainingMeters, 700)
+        XCTAssertEqual(zero.straitState?.fraction, 0)
+    }
+
+    // MARK: - 横渡条取景
+
+    func testStraitStripPlacesRouteCenterAt74PercentWidth() {
+        let fraction = WidgetStraitStrip.centerXFraction
+        for strait in [StraitCatalog.all[0], StraitCatalog.all[10], StraitCatalog.all[13]] {
+            let route = strait.route
+            let box = RouteCalculator.boundingBox(of: route)!
+            let region = WidgetStraitStrip.region(for: route)
+            let center = CLLocationCoordinate2D(latitude: box.centerLat, longitude: box.centerLon)
+            let projected = MapProjection.project(center, in: region, size: WidgetStraitStrip.canvasSize)
+            // 路线中心落在画布宽 74% 处、高度居中
+            XCTAssertEqual(projected.x, WidgetStraitStrip.canvasSize.width * fraction, accuracy: 0.5, strait.name)
+            XCTAssertEqual(projected.y, WidgetStraitStrip.canvasSize.height * 0.5, accuracy: 0.5, strait.name)
+        }
+    }
+
+    func testStraitStripNormalizedPointsStayInsideUnitSquare() {
+        let fraction = WidgetStraitStrip.centerXFraction
+        for strait in StraitCatalog.all {
+            let points = WidgetStraitStrip.normalizedPoints(for: strait.route)
+            XCTAssertEqual(points.count, strait.route.count)
+            for point in points {
+                XCTAssertTrue((0...1).contains(point.x), "\(strait.name) x=\(point.x)")
+                XCTAssertTrue((0...1).contains(point.y), "\(strait.name) y=\(point.y)")
+            }
+            // 归一化后路线中心仍在 74% 附近，与预渲染底图对齐
+            let meanX = points.reduce(0) { $0 + $1.x } / CGFloat(points.count)
+            XCTAssertEqual(meanX, fraction, accuracy: 0.02, strait.name)
+        }
+    }
+
+    // MARK: - 样例与重建
+
+    func testSampleSnapshotHasRichTodayAndGoals() {
+        let now = date(2026, 12, 31, hour: 12)
+        let snapshot = WidgetSnapshot.sample(now: now, calendar: calendar)
+        let m = WidgetRenderModel(snapshot: snapshot, now: now, calendar: calendar)
+        XCTAssertEqual(m.today?.distanceMeters, 2000)
+        XCTAssertEqual(m.today?.strokeCount, 1140)
+        XCTAssertEqual(m.today?.averageHeartRate, 136)
+        XCTAssertTrue(m.weekProgress.isSet)
+        XCTAssertEqual(m.weekProgress.currentMeters, 5000)
+    }
+
+    func testRebuiltWorkoutsMatchDayTotals() {
+        let now = date(2026, 12, 31, hour: 12)
+        let snapshot = WidgetSnapshotBuilder.build(
+            workouts: [
+                workout(date(2026, 12, 30, hour: 9), meters: 1500, seconds: 1800),
+                workout(date(2026, 12, 30, hour: 18), meters: 500, seconds: 600),
+            ],
+            goals: .zero,
+            now: now,
+            calendar: calendar
+        )
+        let rebuilt = snapshot.rebuiltWorkouts(calendar: calendar)
+        XCTAssertEqual(rebuilt.count, 1)
+        XCTAssertEqual(rebuilt[0].date, calendar.startOfDay(for: date(2026, 12, 30)))
+        XCTAssertEqual(rebuilt[0].distanceMeters, 2000)
+        XCTAssertEqual(rebuilt[0].durationSeconds, 2400, accuracy: 0.001)
+    }
+
+    // MARK: - 半环分段
+
+    func testSemiRingSegmentsLeaveGapsAndStayInUpperHalf() {
+        let segments = WidgetSemiRing.segments(midDiameter: 123, lineWidth: 11, gap: 4)
+        XCTAssertEqual(segments.count, 3)
+        XCTAssertEqual(segments[0].lowerBound, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(segments[2].upperBound, 1.0, accuracy: 0.0001)
+        for index in 0..<2 {
+            XCTAssertLessThan(segments[index].upperBound, segments[index + 1].lowerBound)
+        }
+        // 每段等长
+        XCTAssertEqual(segments[0].upperBound - segments[0].lowerBound, segments[1].upperBound - segments[1].lowerBound, accuracy: 0.0001)
+        // 段间中心线间隔 = 视觉缝 + 线宽
+        let centerGap = (segments[1].lowerBound - segments[0].upperBound) * .pi * 123
+        XCTAssertEqual(centerGap, 4 + 11, accuracy: 0.05)
+    }
+}

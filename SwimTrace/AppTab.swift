@@ -90,6 +90,16 @@ enum DebugLaunch {
         value(after: "-historyDetail").flatMap(UUID.init(uuidString:))
     }
 
+    /// 小组件调试图廊（-widgetGallery）
+    static var showsWidgetGallery: Bool {
+        ProcessInfo.processInfo.arguments.contains("-widgetGallery")
+    }
+
+    /// 调试图廊的数据变体：live（默认）/ rich（把时钟拨到 2026-12-31）/ empty / noGoal
+    static var widgetGalleryVariant: String? {
+        value(after: "-widgetGalleryVariant")
+    }
+
     private static func value(after flag: String) -> String? {
         let args = ProcessInfo.processInfo.arguments
         guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }

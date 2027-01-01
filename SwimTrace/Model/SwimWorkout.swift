@@ -192,7 +192,17 @@ final class SwimWorkout {
             isOpenWater: isOpenWater,
             stroke: stroke,
             strokes: strokes,
-            activeEnergyKcal: activeEnergyKcal
+            activeEnergyKcal: activeEnergyKcal,
+            strokeCount: strokeCount,
+            averageHeartRate: resolvedAverageHeartRate
         )
+    }
+
+    /// 平均心率：记录值优先，没有时退回心率样本均值（四舍五入，与心率详情的大数字同口径）
+    private var resolvedAverageHeartRate: Int? {
+        if let averageHeartRate { return averageHeartRate }
+        guard !heartRateSamples.isEmpty else { return nil }
+        let mean = Double(heartRateSamples.reduce(0) { $0 + $1.bpm }) / Double(heartRateSamples.count)
+        return Int(mean.rounded())
     }
 }
