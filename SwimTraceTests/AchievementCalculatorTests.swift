@@ -18,7 +18,8 @@ final class AchievementCalculatorTests: XCTestCase {
         distance: Int,
         duration: Double = 0,
         isOpenWater: Bool = false,
-        stroke: SwimStroke = .unknown
+        stroke: SwimStroke = .unknown,
+        strokes: [SwimStroke] = []
     ) -> WorkoutSnapshot {
         WorkoutSnapshot(
             id: UUID(),
@@ -27,7 +28,8 @@ final class AchievementCalculatorTests: XCTestCase {
             durationSeconds: duration,
             splits: [],
             isOpenWater: isOpenWater,
-            stroke: stroke
+            stroke: stroke,
+            strokes: strokes
         )
     }
 
@@ -128,10 +130,23 @@ final class AchievementCalculatorTests: XCTestCase {
     }
 
     func testStrokesBadge() {
-        let all = SwimStroke.pickerCases.enumerated().map { i, stroke in
+        let all = SwimStroke.classicStrokes.enumerated().map { i, stroke in
             snap(date(2026, 11, 1 + i), distance: 100, stroke: stroke)
         }
         XCTAssertEqual(statuses(all, now: date(2026, 12, 31))["strokes-all"]?.earnedDate, date(2026, 11, 5))
+
+        // 多泳姿训练计入它包含的每一种泳姿；浮板不算经典泳姿
+        let multi = [
+            snap(date(2026, 11, 1), distance: 600, stroke: .freestyle,
+                 strokes: [.freestyle, .breaststroke, .backstroke, .butterfly, .kickboard, .medley])
+        ]
+        let multiStatuses = statuses(multi, now: date(2026, 12, 31))
+        XCTAssertEqual(multiStatuses["strokes-all"]?.earnedDate, date(2026, 11, 1))
+        XCTAssertEqual(multiStatuses["stroke-butterfly"]?.earnedDate, date(2026, 11, 1))
+        let kickboardOnly = [
+            snap(date(2026, 11, 1), distance: 100, stroke: .kickboard)
+        ]
+        XCTAssertEqual(statuses(kickboardOnly, now: date(2026, 12, 31))["strokes-all"]?.progress, 0)
 
         // 未知泳姿不计入
         let partialWorkouts = [

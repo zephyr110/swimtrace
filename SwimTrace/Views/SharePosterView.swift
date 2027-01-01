@@ -115,7 +115,7 @@ struct WorkoutSharePoster: View {
                 "平均配速",
                 PaceCalculator.avgPacePer100(workout.snapshot).map { "\(SwimFormat.pace($0))/100米" } ?? "—"
             )
-            posterStat("泳姿", workout.stroke.displayName)
+            posterStat("泳姿", workout.strokeSummary)
             posterStat(
                 workout.isOpenWater ? "类型" : "泳池长度",
                 workout.isOpenWater ? "公开水域" : "\(workout.poolLengthMeters) 米"

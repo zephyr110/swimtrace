@@ -64,6 +64,7 @@ enum DebugSeeder {
             case .breaststroke: per25 = 11
             case .backstroke: per25 = 16
             case .butterfly: per25 = 13
+            case .kickboard: per25 = 12
             case .medley, .unknown: per25 = 15
             }
             // 长池转身少，折算到每 25 米略降
@@ -76,16 +77,38 @@ enum DebugSeeder {
             case .breaststroke: 128
             case .backstroke: 132
             case .butterfly: 146
+            case .kickboard: 130
             case .medley, .unknown: 136
             }
+        }
+
+        /// 合成心率曲线：每 20 秒一点，开场 1/8 从均值七成爬升，之后在均值附近抖动；
+        /// 整体平移让均值等于记录的 averageHeartRate，跟指标网格对得上
+        func heartRateSeries(average: Int, duration: Double) -> [HeartRateSample] {
+            guard duration > 0 else { return [] }
+            var samples: [HeartRateSample] = []
+            var drift = 0.0
+            var t = 0.0
+            while t < duration {
+                let ramp = min(1.0, t / (duration * 0.125))
+                drift = drift * 0.7 + rng.double(-3...3)
+                let raw = Double(average) * (0.72 + 0.28 * ramp) + drift
+                samples.append(HeartRateSample(elapsedSeconds: t, bpm: max(40, Int(raw.rounded()))))
+                t += 20
+            }
+            let mean = Double(samples.reduce(0) { $0 + $1.bpm }) / Double(samples.count)
+            let shift = Int((Double(average) - mean).rounded())
+            return samples.map { HeartRateSample(elapsedSeconds: $0.elapsedSeconds, bpm: $0.bpm + shift) }
         }
 
         func makeWorkout(
             daysAgo: Int,
             distance: Int,
             stroke: SwimStroke,
+            strokes: [SwimStroke] = [],
             poolLength: Int,
             id: UUID? = nil,
+            venue: PoolVenue? = nil,
             withSplits: Bool = true,
             notes: String = ""
         ) -> SwimWorkout {
@@ -104,21 +127,34 @@ enum DebugSeeder {
             let strokeCount = Int(
                 (Double(distance) / Double(poolLength) * strokesPerLength(stroke, poolLength: poolLength) + rng.double(-4...4)).rounded()
             )
+            let startDate = date(daysAgo: daysAgo, hour: rng.int(7...19))
+            let heartRate = baseHeartRate(stroke) + rng.int(-5...5)
+            let kcal = Int((duration / 60 * rng.double(8.5...11.5)).rounded())
             return SwimWorkout(
                 id: id ?? UUID(),
-                date: date(daysAgo: daysAgo, hour: rng.int(7...19)),
+                date: startDate,
                 distanceMeters: distance,
                 durationSeconds: duration,
                 poolLengthMeters: poolLength,
                 stroke: stroke,
+                strokes: strokes,
                 splits: splits,
+                poolVenue: venue,
+                heartRateSamples: heartRateSeries(average: heartRate, duration: duration),
                 strokeCount: strokeCount,
-                averageHeartRate: baseHeartRate(stroke) + rng.int(-5...5),
-                activeEnergyKcal: Int((duration / 60 * rng.double(8.5...11.5)).rounded()),
+                averageHeartRate: heartRate,
+                activeEnergyKcal: kcal,
                 waterTemperatureCelsius: poolLength == 25 ? 27.0 : 26.5,
                 notes: notes
             )
         }
+
+        // 杭州的三家游泳馆，轮流挂到泳池训练上
+        let venues = [
+            PoolVenue(name: "杭州游泳馆", address: "杭州市拱墅区体育场路 169 号", latitude: 30.2742, longitude: 120.1675),
+            PoolVenue(name: "包玉刚游泳馆", address: "杭州市西湖区曙光路 154 号", latitude: 30.2605, longitude: 120.1408),
+            PoolVenue(name: "黄龙体育中心游泳馆", address: "杭州市西湖区黄龙路 1 号", latitude: 30.2709, longitude: 120.1364)
+        ]
 
         // 里程碑训练：覆盖个人最速全部距离（由近到远逐渐变慢，保证刷新时间线单调）
         let milestones = PersonalBestCalculator.distances
@@ -127,7 +163,17 @@ enum DebugSeeder {
             let id = UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", i + 1))
             let stroke = strokeCycle[i % strokeCycle.count]
             let pool = stroke == .breaststroke ? 25 : 50
-            let workout = makeWorkout(daysAgo: daysAgo, distance: distance, stroke: stroke, poolLength: pool, id: id)
+            // 最后一条（3800 米）演示多泳姿：六种泳姿全选
+            let strokes: [SwimStroke] = i == milestones.count - 1 ? SwimStroke.pickerCases : []
+            let workout = makeWorkout(
+                daysAgo: daysAgo,
+                distance: distance,
+                stroke: stroke,
+                strokes: strokes,
+                poolLength: pool,
+                id: id,
+                venue: venues[i % venues.count]
+            )
             context.insert(workout)
         }
 
@@ -137,15 +183,27 @@ enum DebugSeeder {
             let daysAgo = 69 - i * 3
             let stroke = strokeCycle[(i + 2) % strokeCycle.count]
             let pool = stroke == .breaststroke ? 25 : 50
-            context.insert(makeWorkout(daysAgo: daysAgo, distance: distance, stroke: stroke, poolLength: pool))
+            context.insert(
+                makeWorkout(daysAgo: daysAgo, distance: distance, stroke: stroke, poolLength: pool, venue: venues[(i + 1) % venues.count])
+            )
         }
 
         // 本周两条：凑成 3,500 / 5,000
-        context.insert(makeWorkout(daysAgo: 1, distance: 1500, stroke: .freestyle, poolLength: 50))
-        context.insert(makeWorkout(daysAgo: 0, distance: 2000, stroke: .freestyle, poolLength: 50))
+        context.insert(makeWorkout(daysAgo: 1, distance: 1500, stroke: .freestyle, poolLength: 50, venue: venues[0]))
+        context.insert(makeWorkout(daysAgo: 0, distance: 2000, stroke: .freestyle, poolLength: 50, venue: venues[0]))
 
         // 一条无分段的旧训练
-        context.insert(makeWorkout(daysAgo: 3, distance: 600, stroke: .freestyle, poolLength: 50, withSplits: false, notes: "未分段，按总用时记录"))
+        context.insert(
+            makeWorkout(
+                daysAgo: 3,
+                distance: 600,
+                stroke: .freestyle,
+                poolLength: 50,
+                venue: venues[1],
+                withSplits: false,
+                notes: "未分段，按总用时记录"
+            )
+        )
 
         // 公开水域：西湖环湖合成轨迹（约 2.2 公里，无分段）
         let lakeCenterLat = 30.2460
@@ -178,6 +236,7 @@ enum DebugSeeder {
                 splits: [],
                 isOpenWater: true,
                 route: lakeRouteTimed,
+                heartRateSamples: heartRateSeries(average: 142, duration: lakeDuration),
                 strokeCount: Int((Double(lakeDistance) / 25 * 17 * 0.95).rounded()),
                 averageHeartRate: 142,
                 activeEnergyKcal: Int((lakeDuration / 60 * 10.5).rounded()),

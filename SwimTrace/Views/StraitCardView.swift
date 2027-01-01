@@ -134,7 +134,8 @@ struct StraitCardView: View {
             ZStack {
                 Capsule(style: .continuous)
                     .fill(.white.opacity(0.14))
-                Capsule(style: .continuous)
+                // 填充画矩形再整体裁成胶囊：小比例时填充贴着底轨左端圆角走，不会缩成一根独立竖胶囊
+                Rectangle()
                     .fill(Theme.accent)
                     .frame(width: geo.size.width * fraction)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -149,6 +150,7 @@ struct StraitCardView: View {
                     .minimumScaleFactor(0.7)
                     .padding(.horizontal, 10)
             }
+            .clipShape(Capsule(style: .continuous))
         }
         .frame(height: 32)
         .animation(.snappy, value: item.id)

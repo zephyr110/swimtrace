@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import Charts
 import UIKit
 
 struct WorkoutDetailView: View {
@@ -12,8 +13,16 @@ struct WorkoutDetailView: View {
     @State private var showDeleteDialog = false
     @State private var sharePayload: SharePosterPayload?
     @State private var didAutoShare = false
+    @State private var selectedHeartRateDate: Date?
 
     private var snapshot: WorkoutSnapshot { workout.snapshot }
+
+    /// 图表用的心率点：训练开始时刻 + 相对秒数换算出真实时刻
+    private struct HeartRateChartPoint: Identifiable {
+        let id: Int
+        let date: Date
+        let bpm: Int
+    }
 
     /// 删除菜单项的红色垃圾桶图标，与 destructive 文字同色
     private static let deleteIcon: UIImage = UIImage(systemName: "trash")!
@@ -60,8 +69,16 @@ struct WorkoutDetailView: View {
                         .cardStyle()
                         .padding(.horizontal, 16)
                 }
+                if !workout.isOpenWater, let venue = workout.poolVenue {
+                    PoolVenueCard(venue: venue)
+                        .padding(.horizontal, 16)
+                }
                 if !workout.splits.isEmpty {
                     splitsSection
+                        .padding(.horizontal, 16)
+                }
+                if !workout.heartRateSamples.isEmpty {
+                    heartRateSection
                         .padding(.horizontal, 16)
                 }
                 if !workout.notes.isEmpty {
@@ -131,22 +148,27 @@ struct WorkoutDetailView: View {
         sharePayload = SharePosterPayload(image: image)
     }
 
-    /// 头部：泳姿徽标 + “类型 · 泳姿”标题与时段；刷新个人最速时展示距离胶囊横幅
+    /// 头部：泳姿徽标 + “类型 · 泳姿”标题与时段；多泳姿时泳姿另起一行胶囊；刷新个人最速时展示距离胶囊横幅
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                kindMedallion
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(kindTitle)
-                        .font(.title2.weight(.bold))
-                    Text(headerSubtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    kindMedallion
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(kindTitle)
+                            .font(.title2.weight(.bold))
+                        Text(headerSubtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                .padding(.horizontal, 4)
+                if workout.strokes.count > 1 {
+                    strokeTagRow
+                }
             }
-            .padding(.horizontal, 4)
             if !freshBests.isEmpty {
                 pbBanner
             } else if let gap = gapToBest {
@@ -155,6 +177,23 @@ struct WorkoutDetailView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
+    }
+
+    /// 多泳姿：每个泳姿一枚按泳姿着色的胶囊，放不下自动换行
+    private var strokeTagRow: some View {
+        FlowLayout(spacing: 6, lineSpacing: 6) {
+            ForEach(workout.strokes) { stroke in
+                let color = Theme.strokeColor(stroke)
+                Text(stroke.displayName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(color.opacity(0.14), in: Capsule())
+                    .overlay(Capsule().strokeBorder(color.opacity(0.22), lineWidth: 0.5))
+            }
+        }
+        .padding(.horizontal, 4)
     }
 
     /// 头部左侧泳姿徽标：泳池蓝紫渐变 / 公开水域青蓝渐变
@@ -245,11 +284,12 @@ struct WorkoutDetailView: View {
         .background(Color.white.opacity(0.06), in: Capsule())
     }
 
-    /// "泳池游泳 · 自由泳" / "公开水域 · 蛙泳"
+    /// 单泳姿 "泳池游泳 · 自由泳"；多泳姿只留类别，泳姿由下方胶囊行逐个列出
     private var kindTitle: String {
         let kind = workout.isOpenWater ? "公开水域" : "泳池游泳"
-        let stroke = workout.stroke
-        return stroke == .unknown ? kind : "\(kind) · \(stroke.displayName)"
+        let strokes = workout.strokes
+        guard strokes.count == 1 else { return kind }
+        return "\(kind) · \(strokes[0].displayName)"
     }
 
     /// 训练详情指标表（对齐健身 App 的彩色大数值网格）：用时黄 / 距离蓝 / 配速青 / 心率橙红 / 千卡粉 / 泳池紫 / 划水绿
@@ -439,6 +479,160 @@ struct WorkoutDetailView: View {
     private static func deltaText(_ delta: Double) -> String {
         if abs(delta) < 0.05 { return "±0.0" }
         return String(format: "%+.1f", delta)
+    }
+
+    /// 心率曲线：标题在卡外，对齐分段标题
+    private var heartRateSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("心率")
+                    .font(.title3.weight(.bold))
+                Spacer()
+                if let peak = peakHeartRate {
+                    Text("最高 \(peak) 次/分")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.metricHeartRate)
+                        .monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 4)
+            heartRateCard
+        }
+    }
+
+    private var heartRatePoints: [HeartRateChartPoint] {
+        workout.heartRateSamples.enumerated().map { index, sample in
+            HeartRateChartPoint(
+                id: index,
+                date: workout.date.addingTimeInterval(sample.elapsedSeconds),
+                bpm: sample.bpm
+            )
+        }
+    }
+
+    private var peakHeartRate: Int? {
+        workout.heartRateSamples.map(\.bpm).max()
+    }
+
+    /// 虚线用记录的均值（与指标网格的数字一致），没有时退回样本均值
+    private var chartAverageHeartRate: Double {
+        if let average = workout.averageHeartRate { return Double(average) }
+        let samples = workout.heartRateSamples
+        return Double(samples.reduce(0) { $0 + $1.bpm }) / Double(max(1, samples.count))
+    }
+
+    private func nearestHeartRatePoint(to date: Date) -> HeartRateChartPoint? {
+        heartRatePoints.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
+    }
+
+    private var selectedHeartRatePointID: Int? {
+        guard let selectedHeartRateDate else { return nil }
+        return nearestHeartRatePoint(to: selectedHeartRateDate)?.id
+    }
+
+    /// 沿用数据页心率图的样式：心形红折线、均值虚线、点选竖线与读数气泡
+    private var heartRateCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            heartRateChart
+                .frame(height: 190)
+            HStack(spacing: 5) {
+                DashedSwatch()
+                Text("平均 \(Int(chartAverageHeartRate.rounded())) 次/分")
+                    .monospacedDigit()
+                Spacer(minLength: 0)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .cardStyle()
+    }
+
+    private var heartRateChart: some View {
+        let points = heartRatePoints
+        let values = points.map { Double($0.bpm) }
+        let lo = values.min() ?? 0
+        let hi = values.max() ?? 0
+        let span = hi - lo
+        let pad = span > 0 ? max(2, span * 0.15) : 5
+        let domain: [Double] = [max(0, lo - pad), hi + pad]
+        let average = chartAverageHeartRate
+        let lastElapsed = workout.heartRateSamples.last?.elapsedSeconds ?? 0
+        let end = workout.date.addingTimeInterval(max(workout.durationSeconds, lastElapsed, 1))
+
+        return Chart {
+            ForEach(points) { point in
+                LineMark(
+                    x: .value("时间", point.date),
+                    y: .value("心率", Double(point.bpm))
+                )
+                .interpolationMethod(.catmullRom)
+                .foregroundStyle(Theme.metricHeartRate)
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                if points.count <= 70 {
+                    PointMark(
+                        x: .value("时间", point.date),
+                        y: .value("心率", Double(point.bpm))
+                    )
+                    .foregroundStyle(Theme.metricHeartRate)
+                    .symbolSize(16)
+                }
+            }
+            if values.count > 1 {
+                RuleMark(y: .value("平均", average))
+                    .foregroundStyle(Color.primary.opacity(0.28))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+            }
+            if let sel = selectedHeartRateDate, let nearest = nearestHeartRatePoint(to: sel) {
+                RuleMark(x: .value("时间", nearest.date))
+                    .foregroundStyle(Color.primary.opacity(0.20))
+                    .annotation(position: .top, spacing: 4) {
+                        VStack(spacing: 2) {
+                            Text(SwimFormat.timeOfDay(nearest.date))
+                                .font(.caption2)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                            Text("\(nearest.bpm) 次/分")
+                                .font(.caption.weight(.bold))
+                                .monospacedDigit()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(
+                            Theme.tertiaryCard,
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
+                    }
+            }
+        }
+        .chartYScale(domain: domain)
+        .chartXScale(domain: workout.date...end)
+        .chartXSelection(value: $selectedHeartRateDate)
+        .sensoryFeedback(.selection, trigger: selectedHeartRatePointID) { _, newValue in newValue != nil }
+        .chartYAxis {
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+                AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
+                AxisValueLabel {
+                    if let v = value.as(Double.self) {
+                        Text("\(Int(v))")
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { value in
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(SwimFormat.timeOfDay(date))
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
     }
 
     /// 备注：标题在卡外，对齐分段标题的样式

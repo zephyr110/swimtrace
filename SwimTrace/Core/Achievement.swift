@@ -252,9 +252,9 @@ enum AchievementCalculator {
             return strokeCumulative(badge, stroke: .butterfly, threshold: 500, context: context)
 
         case "strokes-all":
-            let strokes = SwimStroke.pickerCases
+            let strokes = SwimStroke.classicStrokes
             let firstDates = strokes.compactMap { stroke in
-                context.sorted.first { $0.stroke == stroke }?.date
+                context.sorted.first { $0.allStrokes.contains(stroke) }?.date
             }
             if firstDates.count == strokes.count {
                 return earned(badge, at: firstDates.max())
@@ -331,7 +331,7 @@ enum AchievementCalculator {
         )
     }
 
-    /// 泳姿专项：只累计该泳姿的训练里程，混合泳不计入
+    /// 泳姿专项：包含该泳姿的训练都计入，混合泳不计入
     private static func strokeCumulative(
         _ badge: AchievementBadge,
         stroke: SwimStroke,
@@ -339,7 +339,7 @@ enum AchievementCalculator {
         context: Context
     ) -> BadgeStatus {
         var sum = 0
-        for workout in context.sorted where workout.stroke == stroke {
+        for workout in context.sorted where workout.allStrokes.contains(stroke) {
             sum += workout.distanceMeters
             if sum >= threshold {
                 return earned(badge, at: workout.date)

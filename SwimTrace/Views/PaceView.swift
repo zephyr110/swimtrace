@@ -215,45 +215,7 @@ struct PaceView: View {
                     color: Theme.metricPace
                 )
             ])
-            if totalStats.distanceMeters > 0 {
-                milestoneCard
-            }
         }
-    }
-
-    /// 下一个万米里程碑的进度：从上一个整万米走到下一个
-    private var milestoneCard: some View {
-        let total = totalStats.distanceMeters
-        let step = 10_000
-        let next = (total / step + 1) * step
-        let remaining = next - total
-        let fraction = Double(total % step) / Double(step)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("下一里程碑 \(SwimFormat.meters(next)) 米")
-                    .font(.subheadline.weight(.semibold))
-                Spacer(minLength: 8)
-                Text("还差 \(SwimFormat.meters(remaining)) 米")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Theme.tertiaryFill)
-                    Capsule()
-                        .fill(Theme.accent)
-                        .frame(width: max(6, proxy.size.width * fraction))
-                }
-            }
-            .frame(height: 5)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .cardSurface()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("下一里程碑 \(SwimFormat.meters(next)) 米，还差 \(SwimFormat.meters(remaining)) 米")
     }
 
     // MARK: - 配速曲线
@@ -968,14 +930,3 @@ struct PaceView: View {
     }
 }
 
-/// 图例用的短虚线，线型和图里的平均虚线一致
-private struct DashedSwatch: View {
-    var body: some View {
-        Path { path in
-            path.move(to: CGPoint(x: 0, y: 0.5))
-            path.addLine(to: CGPoint(x: 14, y: 0.5))
-        }
-        .stroke(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-        .frame(width: 14, height: 1)
-    }
-}

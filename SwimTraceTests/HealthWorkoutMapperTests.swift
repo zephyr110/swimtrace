@@ -10,6 +10,7 @@ final class HealthWorkoutMapperTests: XCTestCase {
         XCTAssertEqual(HealthWorkoutMapper.stroke(fromHealthRaw: 3), .backstroke)
         XCTAssertEqual(HealthWorkoutMapper.stroke(fromHealthRaw: 4), .breaststroke)
         XCTAssertEqual(HealthWorkoutMapper.stroke(fromHealthRaw: 5), .butterfly)
+        XCTAssertEqual(HealthWorkoutMapper.stroke(fromHealthRaw: 6), .kickboard)
         XCTAssertEqual(HealthWorkoutMapper.stroke(fromHealthRaw: 99), .unknown)
     }
 
@@ -89,5 +90,42 @@ final class HealthWorkoutMapperTests: XCTestCase {
         XCTAssertEqual(HealthWorkoutMapper.averageWaterTemperature(of: samples, from: start, to: end), 26.5)
         XCTAssertNil(HealthWorkoutMapper.averageWaterTemperature(of: [], from: start, to: end))
         XCTAssertNil(HealthWorkoutMapper.averageWaterTemperature(of: [samples[0]], from: start, to: end))
+    }
+
+    func testHeartRateSeriesFiltersAndConvertsToElapsed() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let end = Date(timeIntervalSince1970: 4_600)
+        let samples = [
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 900), bpm: 150),   // 训练前，排除
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 1_000), bpm: 120), // 左闭，计入
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 2_500), bpm: 148.6),
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 4_600), bpm: 160), // 右开，排除
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 2_000), bpm: 20),  // 越界值，剔除
+            HeartRateRawSample(start: Date(timeIntervalSince1970: 2_100), bpm: .nan)
+        ]
+        let series = HealthWorkoutMapper.heartRateSeries(of: samples, from: start, to: end)
+        XCTAssertEqual(series, [
+            HeartRateSample(elapsedSeconds: 0, bpm: 120),
+            HeartRateSample(elapsedSeconds: 1_500, bpm: 149)
+        ])
+        XCTAssertTrue(HealthWorkoutMapper.heartRateSeries(of: [], from: start, to: end).isEmpty)
+    }
+
+    func testHeartRateSeriesSortsAndDownsamples() {
+        let start = Date(timeIntervalSince1970: 0)
+        let end = Date(timeIntervalSince1970: 1_000)
+        // 600 个逆序样本 → 升序输出，按 3 个一桶取均值降到 200 点
+        let reversed = (0..<600).reversed().map {
+            HeartRateRawSample(start: Date(timeIntervalSince1970: Double($0)), bpm: 100 + Double($0 % 2))
+        }
+        let series = HealthWorkoutMapper.heartRateSeries(of: reversed, from: start, to: end)
+        XCTAssertEqual(series.count, 200)
+        XCTAssertEqual(series.first, HeartRateSample(elapsedSeconds: 1, bpm: 100))
+        XCTAssertEqual(series.last, HeartRateSample(elapsedSeconds: 598, bpm: 100))
+        XCTAssertEqual(series.map(\.elapsedSeconds), series.map(\.elapsedSeconds).sorted())
+
+        // 不超过上限时不降采样
+        let few = (0..<5).map { HeartRateRawSample(start: Date(timeIntervalSince1970: Double($0)), bpm: 130) }
+        XCTAssertEqual(HealthWorkoutMapper.heartRateSeries(of: few, from: start, to: end, maxCount: 5).count, 5)
     }
 }

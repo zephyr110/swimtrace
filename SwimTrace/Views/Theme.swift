@@ -43,6 +43,7 @@ enum Theme {
         case .breaststroke: exerciseGreen
         case .backstroke: Color(red: 0.322, green: 0.545, blue: 1.0)
         case .butterfly: Color(red: 1.0, green: 0.584, blue: 0.243)
+        case .kickboard: Color(red: 1.0, green: 0.902, blue: 0.125)
         case .medley: Color(red: 0.749, green: 0.514, blue: 1.0)
         case .unknown: Color(uiColor: .systemGray)
         }

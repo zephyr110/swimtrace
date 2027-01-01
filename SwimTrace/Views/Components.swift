@@ -27,7 +27,7 @@ struct WorkoutRow: View {
     var showsDate = true
 
     private var title: String {
-        let kind = workout.isOpenWater ? "公开水域" : workout.stroke.displayName
+        let kind = workout.isOpenWater ? "公开水域" : workout.strokeSummary
         return showsDate ? "\(kind) · \(SwimFormat.monthDay(workout.date))" : kind
     }
 
@@ -149,8 +149,8 @@ struct StatGrid: View {
                     Rectangle()
                         .fill(lineColor)
                         .frame(height: 0.5)
-                        // flat 的分隔线跟数值一样内缩 20，不通栏（健身 App 的指标表如此）
-                        .padding(.horizontal, flat ? 20 : 0)
+                        // 分隔线两端内缩：flat 跟数值一样内缩 20（健身 App 的指标表如此），卡片底内缩 16 与纪录卡片一致
+                        .padding(.horizontal, flat ? 20 : 16)
                 }
                 HStack(spacing: 0) {
                     ForEach(Array(row.enumerated()), id: \.offset) { _, metric in
@@ -184,7 +184,7 @@ struct StatGrid: View {
                 Rectangle()
                     .fill(lineColor)
                     .frame(height: 0.5)
-                    .padding(.horizontal, flat ? 20 : 0)
+                    .padding(.horizontal, flat ? 20 : 16)
                 Text(footer)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -281,6 +281,20 @@ struct PeriodMenu: View {
         .foregroundStyle(.white.opacity(0.85))
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+    }
+}
+
+// MARK: - 图例虚线
+
+/// 图例用的短虚线，线型和图里的平均虚线一致
+struct DashedSwatch: View {
+    var body: some View {
+        Path { path in
+            path.move(to: CGPoint(x: 0, y: 0.5))
+            path.addLine(to: CGPoint(x: 14, y: 0.5))
+        }
+        .stroke(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        .frame(width: 14, height: 1)
     }
 }
 

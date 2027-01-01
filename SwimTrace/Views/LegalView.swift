@@ -15,7 +15,7 @@ enum LegalDocument: String, Hashable, Identifiable {
     }
 
     /// 条款更新日期
-    static let updatedText = "2026年12月29日"
+    static let updatedText = "2027年1月1日"
 
     var sections: [Section] {
         switch self {
@@ -60,7 +60,7 @@ enum LegalDocument: String, Hashable, Identifiable {
             "你的训练数据只保存在自己的设备和你自己的 iCloud 中。"
         ]),
         Section(heading: "训练数据", paragraphs: [
-            "日期、距离、用时、泳姿、分段、备注以及划水次数、心率、动态千卡、水温等指标保存在设备本机。",
+            "日期、距离、用时、泳姿、分段、备注、游泳馆位置以及划水次数、心率、动态千卡、水温等指标保存在设备本机。",
             "开启 iCloud 后，数据经 Apple CloudKit 同步至你的私人 iCloud 数据库，开发者无法读取。"
         ]),
         Section(heading: "Apple 健康", paragraphs: [
@@ -68,7 +68,7 @@ enum LegalDocument: String, Hashable, Identifiable {
             "只读不写，不会用于广告，也不会提供给任何第三方。"
         ]),
         Section(heading: "位置", paragraphs: [
-            "仅在你使用“公开水域记录”时申请定位权限，用于绘制 GPS 轨迹与计算距离（包括锁屏后台记录），轨迹保存在本机或你的 iCloud。",
+            "仅在你使用“公开水域记录”或为泳池训练选择游泳馆时申请定位权限：前者用于绘制 GPS 轨迹与计算距离（包括锁屏后台记录），轨迹保存在本机或你的 iCloud；后者只用于按当前位置查找或反查游泳馆，场馆位置随训练记录保存在本机或你的 iCloud。",
             "保存公开水域记录后，App 会把轨迹中位点的经纬度与时间发送给第三方天气服务 Open-Meteo（api.open-meteo.com、marine-api.open-meteo.com），用于获取当时当地气温与海表温度；该请求不包含任何身份信息。"
         ]),
         Section(heading: "你的选择", paragraphs: [

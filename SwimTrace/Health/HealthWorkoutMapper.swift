@@ -9,6 +9,7 @@ enum HealthWorkoutMapper {
         case 3: .backstroke
         case 4: .breaststroke
         case 5: .butterfly
+        case 6: .kickboard
         case 1: .medley
         default: .unknown
         }
@@ -76,6 +77,35 @@ enum HealthWorkoutMapper {
         return temperature(values.reduce(0, +) / Double(values.count))
     }
 
+    /// 训练窗口 [start, end) 内的心率样本 → 相对训练开始的采样序列（按时间升序）。
+    /// 30–230 之外的读数视为噪声丢弃；样本多于 maxCount 时按桶取均值降采样
+    static func heartRateSeries(
+        of samples: [HeartRateRawSample],
+        from start: Date,
+        to end: Date,
+        maxCount: Int = 240
+    ) -> [HeartRateSample] {
+        let points = samples
+            .filter { $0.start >= start && $0.start < end }
+            .filter { $0.bpm.isFinite && (30...230).contains($0.bpm) }
+            .sorted { $0.start < $1.start }
+            .map {
+                HeartRateSample(
+                    elapsedSeconds: $0.start.timeIntervalSince(start),
+                    bpm: Int($0.bpm.rounded())
+                )
+            }
+        guard maxCount > 0, points.count > maxCount else { return points }
+        let bucket = Int((Double(points.count) / Double(maxCount)).rounded(.up))
+        return stride(from: 0, to: points.count, by: bucket).map { first in
+            let slice = points[first..<min(first + bucket, points.count)]
+            return HeartRateSample(
+                elapsedSeconds: slice.reduce(0) { $0 + $1.elapsedSeconds } / Double(slice.count),
+                bpm: slice.reduce(0) { $0 + $1.bpm } / slice.count
+            )
+        }
+    }
+
     private static func positiveInt(_ value: Double?) -> Int? {
         guard let value, value.isFinite, value > 0 else { return nil }
         let rounded = Int(value.rounded())
@@ -92,6 +122,12 @@ enum HealthWorkoutMapper {
 struct TemperatureSample: Equatable {
     var start: Date
     var value: Double
+}
+
+/// Apple 健康的心率样本（次/分）
+struct HeartRateRawSample: Equatable {
+    var start: Date
+    var bpm: Double
 }
 
 /// Apple 健康导入的进阶指标

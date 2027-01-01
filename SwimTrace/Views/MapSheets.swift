@@ -67,7 +67,7 @@ struct WorkoutRouteMapSheet: View {
     private var infoPanel: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(dateLine) · \(workout.stroke.displayName)")
+                Text("\(dateLine) · \(workout.strokeSummary)")
                     .font(.subheadline.weight(.semibold))
                 Spacer(minLength: 8)
                 Text(timeRange)
@@ -130,7 +130,7 @@ struct WorkoutRouteMapSheet: View {
                 region: region,
                 route: workout.route,
                 endpoint: .pins,
-                eyebrow: "公开水域 · \(workout.stroke.displayName)",
+                eyebrow: "公开水域 · \(workout.strokeSummary)",
                 title: SwimFormat.meters(workout.distanceMeters),
                 unit: "米",
                 subtitle: subtitle,

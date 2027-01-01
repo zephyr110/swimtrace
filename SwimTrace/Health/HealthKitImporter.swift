@@ -52,10 +52,12 @@ final class HealthKitImporter {
 
         let hkWorkouts = try await fetchSwimmingWorkouts()
 
-        // 水温样本（Apple Watch Ultra 游泳时自动记录）是补充数据，读不到不影响导入
+        // 水温样本（Apple Watch Ultra 游泳时自动记录）与逐点心率都是补充数据，读不到不影响导入
         var temperatureSamples: [TemperatureSample] = []
+        var heartRateSamples: [HeartRateRawSample] = []
         if let earliest = hkWorkouts.map(\.startDate).min(), let latest = hkWorkouts.map(\.endDate).max() {
             temperatureSamples = (try? await fetchWaterTemperatures(from: earliest, to: latest)) ?? []
+            heartRateSamples = (try? await fetchHeartRates(from: earliest, to: latest)) ?? []
         }
 
         let existing = Set(try context.fetch(FetchDescriptor<SwimWorkout>()).compactMap(\.healthKitUUID))
@@ -70,7 +72,11 @@ final class HealthKitImporter {
                 continue
             }
             seen.insert(hk.uuid)
-            guard let workout = Self.map(hk, temperatureSamples: temperatureSamples) else {
+            guard let workout = Self.map(
+                hk,
+                temperatureSamples: temperatureSamples,
+                heartRateSamples: heartRateSamples
+            ) else {
                 skippedInvalid += 1
                 continue
             }
@@ -139,9 +145,37 @@ final class HealthKitImporter {
         }
     }
 
+    private func fetchHeartRates(from start: Date, to end: Date) async throws -> [HeartRateRawSample] {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<[HeartRateRawSample], Error>) in
+            let predicate = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
+            let sort = [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
+            let query = HKSampleQuery(
+                sampleType: HKQuantityType(.heartRate),
+                predicate: predicate,
+                limit: HKObjectQueryNoLimit,
+                sortDescriptors: sort
+            ) { _, samples, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    let unit = HKUnit.count().unitDivided(by: .minute())
+                    let converted = (samples as? [HKQuantitySample] ?? []).map {
+                        HeartRateRawSample(start: $0.startDate, bpm: $0.quantity.doubleValue(for: unit))
+                    }
+                    continuation.resume(returning: converted)
+                }
+            }
+            store.execute(query)
+        }
+    }
+
     // MARK: - Mapping
 
-    private static func map(_ hk: HKWorkout, temperatureSamples: [TemperatureSample]) -> SwimWorkout? {
+    private static func map(
+        _ hk: HKWorkout,
+        temperatureSamples: [TemperatureSample],
+        heartRateSamples: [HeartRateRawSample]
+    ) -> SwimWorkout? {
         let distanceValue = hk.statistics(for: HKQuantityType(.distanceSwimming))?
             .sumQuantity()?.doubleValue(for: .meter()) ?? 0
         let totalDistance = Int(distanceValue.rounded())
@@ -196,6 +230,9 @@ final class HealthKitImporter {
             stroke: stroke,
             splits: splits,
             isOpenWater: isOpenWater,
+            heartRateSamples: HealthWorkoutMapper.heartRateSeries(
+                of: heartRateSamples, from: hk.startDate, to: hk.endDate
+            ),
             strokeCount: metrics.strokeCount,
             averageHeartRate: metrics.averageHeartRate,
             activeEnergyKcal: metrics.activeEnergyKcal,

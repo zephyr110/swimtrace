@@ -10,7 +10,7 @@ struct WorkoutFormView: View {
 
     @State private var date: Date
     @State private var distanceText: String
-    @State private var stroke: SwimStroke
+    @State private var strokes: Set<SwimStroke>
     @State private var isOpenWater: Bool
     /// 25 / 50 / 0（自定义）
     @State private var poolChoice: Int
@@ -25,6 +25,8 @@ struct WorkoutFormView: View {
     @State private var waterTempText: String
     @State private var airTempText: String
     @State private var notes: String
+    @State private var venue: PoolVenue?
+    @State private var showVenuePicker = false
     @State private var showError = false
     @State private var errorMessage = ""
 
@@ -35,7 +37,7 @@ struct WorkoutFormView: View {
         if let workout {
             _date = State(initialValue: workout.date)
             _distanceText = State(initialValue: "\(workout.distanceMeters)")
-            _stroke = State(initialValue: workout.stroke)
+            _strokes = State(initialValue: Set(workout.strokes))
             _isOpenWater = State(initialValue: workout.isOpenWater)
             if workout.isOpenWater || workout.poolLengthMeters == 25 || workout.poolLengthMeters == 50 {
                 _poolChoice = State(initialValue: workout.isOpenWater ? 50 : workout.poolLengthMeters)
@@ -55,10 +57,11 @@ struct WorkoutFormView: View {
             _waterTempText = State(initialValue: Self.trimmedTemperature(workout.waterTemperatureCelsius))
             _airTempText = State(initialValue: Self.trimmedTemperature(workout.airTemperatureCelsius))
             _notes = State(initialValue: workout.notes)
+            _venue = State(initialValue: workout.poolVenue)
         } else {
             _date = State(initialValue: defaultDate)
             _distanceText = State(initialValue: "")
-            _stroke = State(initialValue: .freestyle)
+            _strokes = State(initialValue: [.freestyle])
             _isOpenWater = State(initialValue: false)
             _poolChoice = State(initialValue: 25)
             _customPoolText = State(initialValue: "")
@@ -72,6 +75,7 @@ struct WorkoutFormView: View {
             _waterTempText = State(initialValue: "")
             _airTempText = State(initialValue: "")
             _notes = State(initialValue: "")
+            _venue = State(initialValue: nil)
         }
     }
 
@@ -127,6 +131,9 @@ struct WorkoutFormView: View {
             .onChange(of: isOpenWater) { _, open in
                 if open { useSplits = false }
             }
+            .sheet(isPresented: $showVenuePicker) {
+                PoolVenuePickerView(selection: $venue)
+            }
         }
     }
 
@@ -172,13 +179,15 @@ struct WorkoutFormView: View {
                     .padding(.vertical, 2)
                     .animation(.snappy(duration: 0.2), value: distanceValue)
                 }
-                Picker("泳姿", selection: $stroke) {
-                    ForEach(SwimStroke.pickerCases) { style in
-                        Text(style.displayName).tag(style)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("泳姿")
+                    FlowLayout(spacing: 8, lineSpacing: 8) {
+                        ForEach(SwimStroke.pickerCases) { style in
+                            strokeChip(style)
+                        }
                     }
+                    .animation(.snappy(duration: 0.2), value: strokes)
                 }
-                .pickerStyle(.menu)
-                .tint(Theme.accent)
                 Picker("水域", selection: $isOpenWater) {
                     Text("泳池").tag(false)
                     Text("公开水域").tag(true)
@@ -209,6 +218,7 @@ struct WorkoutFormView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    venueRow
                 }
             }
             .listRowBackground(Theme.card)
@@ -328,6 +338,50 @@ struct WorkoutFormView: View {
         }
     }
 
+    private var venueRow: some View {
+        Button {
+            showVenuePicker = true
+        } label: {
+            HStack(spacing: 8) {
+                Text("游泳馆")
+                Spacer(minLength: 8)
+                Text(venue?.name ?? "选择")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("venueRow")
+    }
+
+    /// 泳姿可多选，选中样式与距离预设的胶囊一致
+    private func strokeChip(_ style: SwimStroke) -> some View {
+        let selected = strokes.contains(style)
+        return Button {
+            if selected {
+                strokes.remove(style)
+            } else {
+                strokes.insert(style)
+            }
+        } label: {
+            Text(style.displayName)
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(
+                    selected ? Theme.accent.opacity(0.28) : Theme.tertiaryFill,
+                    in: Capsule()
+                )
+                .foregroundStyle(selected ? Theme.accent : .primary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     // MARK: - 逻辑
 
     private func resizeSplits() {
@@ -342,6 +396,11 @@ struct WorkoutFormView: View {
     private func save() {
         guard let distance = distanceValue, distance > 0 else {
             fail("请填写有效的距离（米）。")
+            return
+        }
+        let strokeList = SwimStroke.pickerCases.filter { strokes.contains($0) }
+        guard !strokeList.isEmpty else {
+            fail("请至少选择一种泳姿。")
             return
         }
 
@@ -412,9 +471,10 @@ struct WorkoutFormView: View {
             editing.distanceMeters = distance
             editing.durationSeconds = duration
             editing.poolLengthMeters = resolvedPoolLength
-            editing.stroke = stroke
+            editing.strokes = strokeList
             editing.splits = splits
             editing.isOpenWater = isOpenWater
+            editing.poolVenue = isOpenWater ? nil : venue
             editing.strokeCount = metricValues[0]
             editing.averageHeartRate = metricValues[1]
             editing.activeEnergyKcal = metricValues[2]
@@ -429,9 +489,11 @@ struct WorkoutFormView: View {
                 distanceMeters: distance,
                 durationSeconds: duration,
                 poolLengthMeters: resolvedPoolLength,
-                stroke: stroke,
+                stroke: strokeList[0],
+                strokes: strokeList,
                 splits: splits,
                 isOpenWater: isOpenWater,
+                poolVenue: isOpenWater ? nil : venue,
                 strokeCount: metricValues[0],
                 averageHeartRate: metricValues[1],
                 activeEnergyKcal: metricValues[2],
