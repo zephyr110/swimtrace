@@ -255,6 +255,7 @@ struct SummaryView: View {
                             .background(Theme.accent.opacity(0.16), in: Capsule())
                             .foregroundStyle(Theme.accent)
                     }
+                    .buttonStyle(.pressablePill)
                 }
                 .frame(maxWidth: .infinity)
                 .cardStyle()
@@ -268,7 +269,7 @@ struct SummaryView: View {
                             NavigationLink(value: workout.id) {
                                 WorkoutRow(workout: workout)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressableCard)
                         }
                     }
                 }

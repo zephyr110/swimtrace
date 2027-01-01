@@ -37,7 +37,7 @@ struct EnergyRatingCardView: View {
     private func card(_ item: EnergyRating.Snapshot) -> some View {
         let tier = effectiveTier(for: item)
         let expanded = isExpanded && !forShare
-        return VStack(alignment: .leading, spacing: 0) {
+        let content = VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 8) {
                 PeriodMenu(selection: $selection, available: Set(ratings.map(\.period)), isStatic: forShare)
                 Spacer(minLength: 4)
@@ -80,14 +80,27 @@ struct EnergyRatingCardView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface()
-        // 整卡轻触展开/收起；卡内 Menu、选项按钮是子控件，会先吃掉自己的点按
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .onTapGesture {
-            guard !forShare else { return }
-            withAnimation(.snappy(duration: 0.25)) { isExpanded.toggle() }
-        }
         .animation(.snappy, value: item.id)
         .animation(.snappy, value: tier)
+
+        return Group {
+            if expanded {
+                // 展开后卡内有档位按钮，整卡不再包按钮，只保留点空白收起
+                content.onTapGesture {
+                    withAnimation(.snappy(duration: 0.25)) { isExpanded = false }
+                }
+            } else {
+                // 整卡轻触展开，带按压反馈；卡内周期 Menu 是子控件，会先吃掉自己的点按
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { isExpanded = true }
+                } label: {
+                    content
+                }
+                .buttonStyle(.pressableCard)
+                .disabled(forShare)
+            }
+        }
     }
 
     /// 当前评级胶囊（自绘圆圈数字 + 级别名）：箭头只提示可展开，点按由整卡接管
@@ -127,7 +140,7 @@ struct EnergyRatingCardView: View {
                             } label: {
                                 stepCircle(step, isSelected: option == current)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressablePill)
                             .accessibilityLabel(option.name)
                             .accessibilityAddTraits(option == current ? .isSelected : [])
                         }
@@ -169,7 +182,7 @@ struct EnergyRatingCardView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressablePill)
         .accessibilityLabel("按数据自动评定 \(item.tier.name)")
     }
 

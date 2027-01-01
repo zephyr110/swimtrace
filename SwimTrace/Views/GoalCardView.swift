@@ -27,6 +27,7 @@ struct GoalCardView: View {
                         .background(Theme.accent.opacity(0.16), in: Capsule())
                 }
                 .foregroundStyle(Theme.accent)
+                .buttonStyle(.pressablePill)
             }
         }
         .padding(16)

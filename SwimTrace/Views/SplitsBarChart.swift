@@ -8,6 +8,20 @@ struct SplitsBarChart: View {
     /// 由调用方按展示粒度传入，不给默认值免得和新粒度脱节
     let granularity: Int
     var accent: Color = Theme.accent
+    /// 分享海报离屏渲染时关掉入场动画（ImageRenderer 不触发 onAppear，柱会停在底边）
+    var animated: Bool = true
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 入场时柱子从底边长出：false 时用时压到最慢边界，柱高为零
+    @State private var grown: Bool
+
+    init(splits: [SwimSplit], granularity: Int, accent: Color = Theme.accent, animated: Bool = true) {
+        self.splits = splits
+        self.granularity = granularity
+        self.accent = accent
+        self.animated = animated
+        _grown = State(initialValue: !animated)
+    }
 
     private struct Bar: Identifiable {
         var index: Int
@@ -42,7 +56,7 @@ struct SplitsBarChart: View {
                 BarMark(
                     x: .value("分段", bar.index),
                     yStart: .value("底", baseline),
-                    yEnd: .value("用时", bar.seconds)
+                    yEnd: .value("用时", grown ? bar.seconds : baseline)
                 )
                 .foregroundStyle(bar.index - 1 == fastestIndex ? accent : accent.opacity(0.42))
                 .cornerRadius(2)
@@ -74,6 +88,10 @@ struct SplitsBarChart: View {
                 }
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.55), value: grown)
+        // 切粒度后柱子数量与高度都变了，让 Swift Charts 补间过去而不是硬切
+        .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: granularity)
+        .onAppear { grown = true }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }

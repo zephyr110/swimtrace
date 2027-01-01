@@ -245,7 +245,7 @@ struct PoolVenuePickerView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressableCard)
         .disabled(isLocating)
     }
 
@@ -296,7 +296,7 @@ struct PoolVenuePickerView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressableCard)
     }
 
     private func search(_ text: String) async {

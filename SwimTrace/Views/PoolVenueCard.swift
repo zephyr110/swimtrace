@@ -22,7 +22,7 @@ struct PoolVenueCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressableCard)
             .accessibilityLabel(addressLabel)
             .accessibilityHint("在系统地图中打开")
             if let weather {

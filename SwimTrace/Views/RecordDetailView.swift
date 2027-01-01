@@ -129,68 +129,70 @@ struct RecordDetailView: View {
             .font(.caption2)
             .foregroundStyle(.secondary)
             .accessibilityHidden(true)
-            Chart {
-                // 散点 = 每次成绩（没刷新纪录的也在），阶梯线 = 历史最好水平
-                ForEach(attempts) { attempt in
-                    PointMark(
-                        x: .value("日期", attempt.date),
-                        y: .value("成绩", attempt.timeSeconds)
-                    )
-                    .foregroundStyle(Theme.accent.opacity(0.45))
-                    .symbolSize(22)
+            ChartReveal {
+                Chart {
+                    // 散点 = 每次成绩（没刷新纪录的也在），阶梯线 = 历史最好水平
+                    ForEach(attempts) { attempt in
+                        PointMark(
+                            x: .value("日期", attempt.date),
+                            y: .value("成绩", attempt.timeSeconds)
+                        )
+                        .foregroundStyle(Theme.accent.opacity(0.45))
+                        .symbolSize(22)
+                    }
+                    ForEach(steps) { point in
+                        LineMark(
+                            x: .value("日期", point.date),
+                            y: .value("个人最速", point.timeSeconds)
+                        )
+                        .interpolationMethod(.stepEnd)
+                        .foregroundStyle(Theme.accent)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                    }
+                    ForEach(progression) { point in
+                        PointMark(
+                            x: .value("日期", point.date),
+                            y: .value("成绩", point.timeSeconds)
+                        )
+                        .foregroundStyle(Theme.accent)
+                        .symbolSize(40)
+                    }
+                    if let worldRecord {
+                        RuleMark(y: .value("世界纪录", worldRecord))
+                            .foregroundStyle(Color.primary.opacity(0.35))
+                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                            .annotation(position: .top, alignment: .trailing, spacing: 4) {
+                                Text("世界纪录 \(SwimFormat.raceTime(worldRecord))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                    }
                 }
-                ForEach(steps) { point in
-                    LineMark(
-                        x: .value("日期", point.date),
-                        y: .value("个人最速", point.timeSeconds)
-                    )
-                    .interpolationMethod(.stepEnd)
-                    .foregroundStyle(Theme.accent)
-                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                }
-                ForEach(progression) { point in
-                    PointMark(
-                        x: .value("日期", point.date),
-                        y: .value("成绩", point.timeSeconds)
-                    )
-                    .foregroundStyle(Theme.accent)
-                    .symbolSize(40)
-                }
-                if let worldRecord {
-                    RuleMark(y: .value("世界纪录", worldRecord))
-                        .foregroundStyle(Color.primary.opacity(0.35))
-                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                        .annotation(position: .top, alignment: .trailing, spacing: 4) {
-                            Text("世界纪录 \(SwimFormat.raceTime(worldRecord))")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                }
-            }
-            .chartYScale(domain: domain)
-            .frame(height: 200)
-            .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
-                    AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
-                    AxisValueLabel {
-                        if let v = value.as(Double.self) {
-                            // 短距离成绩不足 1 分钟，整秒刻度会读成 "0:20" 丢掉百分秒
-                            Text(distance <= 100 ? SwimFormat.raceTime(v) : SwimFormat.pace(v))
-                                .font(.caption2)
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                .chartYScale(domain: domain)
+                .frame(height: 200)
+                .chartYAxis {
+                    AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
+                        AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
+                        AxisValueLabel {
+                            if let v = value.as(Double.self) {
+                                // 短距离成绩不足 1 分钟，整秒刻度会读成 "0:20" 丢掉百分秒
+                                Text(distance <= 100 ? SwimFormat.raceTime(v) : SwimFormat.pace(v))
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
-            }
-            .chartXAxis {
-                AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { value in
-                    AxisValueLabel {
-                        if let date = value.as(Date.self) {
-                            Text(SwimFormat.shortMonthDay(date))
-                                .font(.caption2)
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                .chartXAxis {
+                    AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { value in
+                        AxisValueLabel {
+                            if let date = value.as(Date.self) {
+                                Text(SwimFormat.shortMonthDay(date))
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }

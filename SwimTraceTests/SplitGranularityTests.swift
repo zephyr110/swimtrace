@@ -24,18 +24,41 @@ final class SplitGranularityTests: XCTestCase {
         XCTAssertEqual(SplitGranularity.aggregated(s25, to: 100)?.map(\.seconds), [62, 62])
     }
 
+    func testFinerGranularitySplitsEvenly() {
+        let to50 = SplitGranularity.aggregated(splits(100, [60, 64]), to: 50)
+        XCTAssertEqual(to50?.map(\.distanceMeters), [50, 50, 50, 50])
+        XCTAssertEqual(to50?.map(\.seconds), [30, 30, 32, 32])
+
+        let to25 = SplitGranularity.aggregated(splits(100, [60]), to: 25)
+        XCTAssertEqual(to25?.map(\.distanceMeters), [25, 25, 25, 25])
+        XCTAssertEqual(to25?.map(\.seconds), [15, 15, 15, 15])
+        XCTAssertEqual(SplitGranularity.aggregated(splits(50, [30]), to: 25)?.map(\.seconds), [15, 15])
+
+        // 段前休息只跟拆出的第一块
+        let rested = SplitGranularity.aggregated(splits(100, [60, 64], rests: [nil, 20]), to: 50)
+        XCTAssertEqual(rested?.map(\.restSecondsBefore), [nil, nil, 20, nil])
+
+        // 混合段长：细的照常合并，粗的拆细
+        let mixed = [SwimSplit(distanceMeters: 25, seconds: 15), SwimSplit(distanceMeters: 25, seconds: 16), SwimSplit(distanceMeters: 100, seconds: 62)]
+        XCTAssertEqual(SplitGranularity.aggregated(mixed, to: 50)?.map(\.distanceMeters), [50, 50, 50])
+        XCTAssertEqual(SplitGranularity.aggregated(mixed, to: 50)?.map(\.seconds), [31, 31, 31])
+    }
+
     func testAvailability() {
         XCTAssertTrue(SplitGranularity.isAvailable(splits(50, [30]), for: 100))
         XCTAssertTrue(SplitGranularity.isAvailable(splits(50, [30]), for: 50))
-        XCTAssertFalse(SplitGranularity.isAvailable(splits(50, [30]), for: 25))
+        XCTAssertTrue(SplitGranularity.isAvailable(splits(50, [30]), for: 25))
 
         XCTAssertTrue(SplitGranularity.isAvailable(splits(100, [60]), for: 100))
-        XCTAssertFalse(SplitGranularity.isAvailable(splits(100, [60]), for: 50))
-        XCTAssertFalse(SplitGranularity.isAvailable(splits(100, [60]), for: 25))
+        XCTAssertTrue(SplitGranularity.isAvailable(splits(100, [60]), for: 50))
+        XCTAssertTrue(SplitGranularity.isAvailable(splits(100, [60]), for: 25))
 
         XCTAssertTrue(SplitGranularity.isAvailable(splits(25, [15]), for: 100))
+        // 30 米段拆不出 25 米，但能原样保留在 50 / 100 米视图里
+        XCTAssertFalse(SplitGranularity.isAvailable(splits(30, [20]), for: 25))
+        XCTAssertTrue(SplitGranularity.isAvailable(splits(30, [20]), for: 50))
+        XCTAssertNil(SplitGranularity.aggregated(splits(30, [20]), to: 25))
         XCTAssertFalse(SplitGranularity.isAvailable([], for: 25))
-        XCTAssertNil(SplitGranularity.aggregated(splits(100, [60]), to: 50))
         XCTAssertEqual(SplitGranularity.aggregated([], to: 100), [])
     }
 

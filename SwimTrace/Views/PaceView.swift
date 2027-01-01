@@ -92,6 +92,7 @@ struct PaceView: View {
     @State private var heartRateRange: RangeOption = .last90
     @State private var selectedHeartRateDate: Date?
     @State private var sharePayload: SharePosterPayload?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var snapshots: [WorkoutSnapshot] { workouts.map(\.snapshot) }
 
@@ -170,7 +171,7 @@ struct PaceView: View {
     private func pageContent(forShare: Bool = false) -> some View {
         VStack(spacing: 16) {
             overviewSection
-            cumulativeCard
+            cumulativeCard(animated: !forShare)
             volumeCard
             habitCard
             paceCard(forShare: forShare)
@@ -249,13 +250,13 @@ struct PaceView: View {
                                 .background(Theme.accent.opacity(0.16), in: Capsule())
                                 .foregroundStyle(Theme.accent)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressablePill)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 200)
             } else {
-                paceChart
+                ChartReveal(animated: !forShare) { paceChart }
                     .frame(height: 230)
                 HStack(spacing: 6) {
                     Text("\(range.rawValue) · \(pacePoints.count) 次训练")
@@ -339,6 +340,9 @@ struct PaceView: View {
         .chartYScale(domain: domain)
         .chartXSelection(value: $selectedDate)
         .sensoryFeedback(.selection, trigger: selectedPointID) { _, newValue in newValue != nil }
+        // 切时间范围 / 50·100 米时让 Swift Charts 补间到新数据
+        .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: range)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: mode)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
                 AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
@@ -454,7 +458,7 @@ struct PaceView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 160)
             } else {
-                heartRateChart
+                ChartReveal(animated: !forShare) { heartRateChart }
                     .frame(height: 200)
                 HStack(spacing: 6) {
                     Text("\(heartRateRange.rawValue) · \(heartRatePoints.count) 次训练")
@@ -538,6 +542,8 @@ struct PaceView: View {
         .chartYScale(domain: domain)
         .chartXSelection(value: $selectedHeartRateDate)
         .sensoryFeedback(.selection, trigger: selectedHeartRatePointID) { _, newValue in newValue != nil }
+        // 切时间范围时让 Swift Charts 补间到新数据
+        .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: heartRateRange)
         .chartYAxis {
             AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
                 AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
@@ -754,7 +760,7 @@ struct PaceView: View {
         return points
     }
 
-    private var cumulativeCard: some View {
+    private func cumulativeCard(animated: Bool) -> some View {
         let points = yearCumulativePoints
         let total = points.last?.meters ?? 0
         let goal = yearGoalMeters
@@ -775,62 +781,64 @@ struct PaceView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 140)
             } else {
-                Chart {
-                    ForEach(points) { point in
-                        AreaMark(
-                            x: .value("日期", point.date),
-                            y: .value("米", Double(point.meters))
-                        )
-                        .interpolationMethod(.stepEnd)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [Theme.yearColor.opacity(0.28), Theme.yearColor.opacity(0.02)],
-                                startPoint: .top,
-                                endPoint: .bottom
+                ChartReveal(animated: animated) {
+                    Chart {
+                        ForEach(points) { point in
+                            AreaMark(
+                                x: .value("日期", point.date),
+                                y: .value("米", Double(point.meters))
                             )
-                        )
-                        LineMark(
-                            x: .value("日期", point.date),
-                            y: .value("米", Double(point.meters))
-                        )
-                        .interpolationMethod(.stepEnd)
-                        .foregroundStyle(Theme.yearColor)
-                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                            .interpolationMethod(.stepEnd)
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [Theme.yearColor.opacity(0.28), Theme.yearColor.opacity(0.02)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            LineMark(
+                                x: .value("日期", point.date),
+                                y: .value("米", Double(point.meters))
+                            )
+                            .interpolationMethod(.stepEnd)
+                            .foregroundStyle(Theme.yearColor)
+                            .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        }
+                        if goal > 0 {
+                            RuleMark(y: .value("年度目标", Double(goal)))
+                                .foregroundStyle(Color.primary.opacity(0.35))
+                                .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                                .annotation(position: .top, alignment: .trailing, spacing: 4) {
+                                    Text("目标 \(SwimFormat.meters(goal)) 米")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                        }
                     }
-                    if goal > 0 {
-                        RuleMark(y: .value("年度目标", Double(goal)))
-                            .foregroundStyle(Color.primary.opacity(0.35))
-                            .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-                            .annotation(position: .top, alignment: .trailing, spacing: 4) {
-                                Text("目标 \(SwimFormat.meters(goal)) 米")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                    }
-                }
-                .chartYScale(domain: 0...Double(top))
-                .frame(height: 180)
-                .chartYAxis {
-                    AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
-                        AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
-                        AxisValueLabel {
-                            if let v = value.as(Double.self) {
-                                Text(SwimFormat.meters(Int(v)))
-                                    .font(.caption2)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                    .chartYScale(domain: 0...Double(top))
+                    .frame(height: 180)
+                    .chartYAxis {
+                        AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { value in
+                            AxisGridLine().foregroundStyle(Color.primary.opacity(0.06))
+                            AxisValueLabel {
+                                if let v = value.as(Double.self) {
+                                    Text(SwimFormat.meters(Int(v)))
+                                        .font(.caption2)
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
-                }
-                .chartXAxis {
-                    AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { value in
-                        AxisValueLabel {
-                            if let date = value.as(Date.self) {
-                                Text(SwimFormat.shortMonthDay(date))
-                                    .font(.caption2)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                    .chartXAxis {
+                        AxisMarks(preset: .aligned, values: .automatic(desiredCount: 4)) { value in
+                            AxisValueLabel {
+                                if let date = value.as(Date.self) {
+                                    Text(SwimFormat.shortMonthDay(date))
+                                        .font(.caption2)
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }

@@ -19,18 +19,31 @@ enum SplitGranularity {
         nativeLength(of: splits) ?? 50
     }
 
-    /// 能否按 meter 米查看：每段长度都得整除 meter（更粗的原生段不能再细分）
+    /// 能否按 meter 米查看：原生段比目标细总能合并，比目标粗得要能整除拆细（100 米段拆得出 50 / 25 米段）
     static func isAvailable(_ splits: [SwimSplit], for meter: Int) -> Bool {
-        meter > 0 && !splits.isEmpty && splits.allSatisfy { $0.distanceMeters > 0 && meter % $0.distanceMeters == 0 }
+        meter > 0 && !splits.isEmpty && splits.allSatisfy { split in
+            split.distanceMeters > 0 && (split.distanceMeters <= meter || split.distanceMeters % meter == 0)
+        }
     }
 
-    /// 按 meter 米合并分段；末尾不足一块的保留为短块（distanceMeters < meter）。
-    /// respectRest 为 true 时不跨长休息合并，休息后的那段另起一块；原生段比目标粒度粗时返回 nil。
+    /// 按 meter 米重排分段：比目标细的相邻段合并，比目标粗的原生段按用时均分拆细（段前休息只跟第一块）。
+    /// 合并时 respectRest 为 true 不跨长休息，末尾不足一块的保留为短块（distanceMeters < meter）；拆不整时返回 nil。
     static func aggregated(_ splits: [SwimSplit], to meter: Int, respectRest: Bool = true) -> [SwimSplit]? {
         guard meter > 0 else { return nil }
         guard splits.isEmpty || isAvailable(splits, for: meter) else { return nil }
         var result: [SwimSplit] = []
         for split in splits {
+            if split.distanceMeters > meter {
+                let pieces = split.distanceMeters / meter
+                for piece in 0..<pieces {
+                    result.append(SwimSplit(
+                        distanceMeters: meter,
+                        seconds: split.seconds / Double(pieces),
+                        restSecondsBefore: piece == 0 ? split.restSecondsBefore : nil
+                    ))
+                }
+                continue
+            }
             let rested = respectRest && (split.restSecondsBefore ?? 0) >= restThresholdSeconds
             let canMerge = !rested && !result.isEmpty && result[result.count - 1].distanceMeters + split.distanceMeters <= meter
             if canMerge {

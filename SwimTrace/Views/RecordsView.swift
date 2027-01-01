@@ -83,6 +83,7 @@ struct RecordsView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.accent)
                 }
+                .buttonStyle(.pressablePill)
                 .accessibilityLabel("查看全部成就，已获得 \(earned.count) / \(total)")
             }
             if earned.isEmpty {
@@ -110,7 +111,7 @@ struct RecordsView: View {
                             .frame(maxWidth: .infinity)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressablePill)
                     }
                 }
             }
@@ -131,7 +132,7 @@ struct RecordsView: View {
                     NavigationLink(value: distance) {
                         PBRow(distance: distance, best: bests[distance])
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressableCard)
                 }
             }
         }

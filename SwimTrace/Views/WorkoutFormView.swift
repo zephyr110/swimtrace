@@ -207,7 +207,7 @@ struct WorkoutFormView: View {
                                     )
                                     .foregroundStyle(selected ? Theme.accent : .primary)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressablePill)
                         }
                     }
                     .padding(.vertical, 2)
@@ -406,7 +406,7 @@ struct WorkoutFormView: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressableCard)
         .accessibilityIdentifier("venueRow")
     }
 
@@ -434,7 +434,7 @@ struct WorkoutFormView: View {
                 )
                 .foregroundStyle(selected ? Theme.accent : .primary)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressablePill)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 

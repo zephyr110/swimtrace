@@ -225,7 +225,7 @@ struct PillSwitch<Option: Hashable>: View {
                         }
                         .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressablePill)
                 .accessibilityLabel(label(option))
                 .accessibilityAddTraits(option == selection ? .isSelected : [])
             }

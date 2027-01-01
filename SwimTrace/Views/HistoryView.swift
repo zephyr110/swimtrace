@@ -282,7 +282,7 @@ struct HistoryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressableCard)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(count > 0 ? "\(monthNumber)月，\(count) 次训练" : "\(monthNumber)月")
     }
@@ -353,7 +353,7 @@ struct HistoryView: View {
             .frame(height: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressablePill)
         .animation(.snappy(duration: 0.2), value: isSelected)
         .accessibilityLabel(
             day.distanceMeters > 0
@@ -444,6 +444,7 @@ struct HistoryView: View {
                             .background(Theme.accent.opacity(0.16), in: Capsule())
                             .foregroundStyle(Theme.accent)
                     }
+                    .buttonStyle(.pressablePill)
                 }
                 .frame(maxWidth: .infinity)
                 .cardStyle()
@@ -457,7 +458,7 @@ struct HistoryView: View {
                             NavigationLink(value: workout.id) {
                                 WorkoutRow(workout: workout, showsDate: false)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressableCard)
                         }
                     }
                 }

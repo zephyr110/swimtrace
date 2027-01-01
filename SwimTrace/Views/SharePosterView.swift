@@ -291,7 +291,7 @@ struct WorkoutSharePoster: View {
             }
             .padding(.bottom, 12)
             if showDelta {
-                SplitsBarChart(splits: splits, granularity: splitGranularity)
+                SplitsBarChart(splits: splits, granularity: splitGranularity, animated: false)
                     .frame(height: 180)
                     .padding(.bottom, 8)
                 Hairline()
@@ -373,7 +373,7 @@ struct WorkoutSharePoster: View {
         return VStack(alignment: .leading, spacing: 12) {
             Text("心率")
                 .font(.title3.weight(.bold))
-            HeartRateChartView(data: data)
+            HeartRateChartView(data: data, animated: false)
                 .frame(height: 190)
             HStack(spacing: 5) {
                 DashedSwatch()

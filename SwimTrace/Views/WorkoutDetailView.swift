@@ -322,47 +322,51 @@ struct WorkoutDetailView: View {
         .accessibilityHidden(true)
     }
 
-    /// 分段标题行在卡外（对齐健身 App 的 Splits 标题），卡内只剩列表
+    /// 分段：标题在卡外（对齐健身 App 的 Splits 标题），卡内是粒度切换、均值/最快摘要、图与表
     private var splitsSection: some View {
         let granularity = splitsGranularity
         let splits = displayedSplits
         let average = SplitGranularity.averageSeconds(workout.splits, per: granularity)
         let fastest = SplitGranularity.fastestIndex(splits, per: granularity)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("每 \(granularity) 米分段")
-                    .font(.title3.weight(.bold))
-                Spacer()
-                if let average, splits.count > 1 {
-                    Text("平均 \(SwimFormat.pace(average))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                if let fastest {
-                    Text("最快 #\(fastest + 1)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.accent)
-                        .monospacedDigit()
-                        .padding(.leading, 6)
-                }
-            }
-            .padding(.horizontal, 4)
+            Text("分段")
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, 4)
             splitsCard(splits: splits, granularity: granularity, averageSeconds: average, fastestIndex: fastest)
         }
     }
 
-    /// 分段表：图在上、表在下；列头小灰字，索引灰、累计距离蓝、配速青，行间细线内缩 16
+    /// 分段表：粒度切换条下是均值/最快摘要，图在上、表在下；列头小灰字，索引灰、累计距离蓝、配速青，行间细线内缩 16
     private func splitsCard(splits: [SwimSplit], granularity: Int, averageSeconds: Double?, fastestIndex: Int?) -> some View {
         let showDelta = splits.count > 1
         let rows = splits.cumulativeDistanceRows
+        let showsSummary = averageSeconds != nil || fastestIndex != nil
         return VStack(spacing: 0) {
             granularityHeader(unit: $splitUnit, resolved: granularity)
+            if showsSummary {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Spacer(minLength: 0)
+                    if let averageSeconds, showDelta {
+                        Text("平均 \(SwimFormat.pace(averageSeconds))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                    if let fastestIndex {
+                        Text("最快 #\(fastestIndex + 1)")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accent)
+                            .monospacedDigit()
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+            }
             if showDelta {
                 SplitsBarChart(splits: splits, granularity: granularity)
                     .frame(height: 150)
                     .padding(.horizontal, 12)
-                    .padding(.top, 14)
+                    .padding(.top, showsSummary ? 6 : 14)
                     .padding(.bottom, 8)
                 Hairline(inset: 16)
             }
@@ -402,16 +406,9 @@ struct WorkoutDetailView: View {
     /// 自动组合：按长休息切出的组，每组带分段 chips，可切换 100 / 50 / 25 米
     private func setsSection(_ sets: [SwimSet]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("自动组合")
-                    .font(.title3.weight(.bold))
-                Spacer()
-                Text("共 \(sets.count) 组")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-            .padding(.horizontal, 4)
+            Text("自动组合")
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, 4)
             setsCard(sets)
         }
     }

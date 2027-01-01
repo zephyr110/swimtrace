@@ -6,6 +6,9 @@ struct HeartRateDetailSheet: View {
     let workout: SwimWorkout
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 入场：柱状图与区间色条从零长到目标长度
+    @State private var revealed = false
 
     /// 心率点与时间轴同训练详情卡、分享海报共用一份取数
     private var data: HeartRateChartData {
@@ -49,6 +52,7 @@ struct HeartRateDetailSheet: View {
             .padding(.top, 64)
             .padding(.bottom, 32)
         }
+        .onAppear { revealed = true }
         .overlay(alignment: .top) {
             ZStack {
                 Text("心率")
@@ -99,7 +103,7 @@ struct HeartRateDetailSheet: View {
                 BarMark(
                     x: .value("时间", point.date),
                     yStart: .value("最低", domainLow),
-                    yEnd: .value("心率", Double(point.bpm))
+                    yEnd: .value("心率", revealed ? Double(point.bpm) : domainLow)
                 )
                 .foregroundStyle(stats?.zone(for: point.bpm).color ?? Theme.metricHeartRate)
                 .cornerRadius(1.5)
@@ -136,6 +140,7 @@ struct HeartRateDetailSheet: View {
                 }
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.55), value: revealed)
     }
 
     private func zoneList(_ stats: HeartRateZoneStats) -> some View {
@@ -161,7 +166,8 @@ struct HeartRateDetailSheet: View {
             // 有时间的画色条（短的至少留一个圆点），没有就不画
             Capsule()
                 .fill(zone.color)
-                .frame(width: duration > 0 ? max(6, 56 * ratio) : 0, height: 7)
+                .frame(width: revealed && duration > 0 ? max(6, 56 * ratio) : 0, height: 7)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.55), value: revealed)
             Text(SwimFormat.durationLong(duration))
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()

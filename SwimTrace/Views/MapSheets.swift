@@ -281,7 +281,7 @@ struct SheetGlassButton<Content: View>: View {
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressablePill)
         .accessibilityLabel(label)
     }
 }

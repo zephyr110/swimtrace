@@ -162,7 +162,7 @@ struct OpenWaterRecordView: View {
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressablePill)
         .accessibilityLabel("回到当前位置")
     }
 
@@ -365,7 +365,7 @@ struct OpenWaterRecordView: View {
                     .foregroundStyle(color)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressablePill)
         .accessibilityLabel(title)
     }
 
