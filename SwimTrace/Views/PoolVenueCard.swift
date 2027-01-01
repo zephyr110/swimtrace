@@ -43,23 +43,17 @@ struct PoolVenueCard: View {
     }
 
     private var infoRow: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(venue.name)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                if !venue.address.isEmpty {
-                    Text(venue.address)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(venue.name)
+                .font(.headline)
+                .foregroundStyle(.primary)
+            if !venue.address.isEmpty {
+                Text(venue.address)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
             }
-            Spacer(minLength: 8)
-            Image(systemName: "arrow.up.right.square")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.accent)
         }
     }
 

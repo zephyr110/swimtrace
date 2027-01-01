@@ -64,6 +64,14 @@ struct WorkoutDetailView: View {
             VStack(spacing: 16) {
                 header
                 StatGrid(columns: 2, metrics: detailMetrics, flat: true)
+                if !workout.splits.isEmpty {
+                    splitsSection
+                        .padding(.horizontal, 16)
+                }
+                if !workout.heartRateSamples.isEmpty {
+                    heartRateSection
+                        .padding(.horizontal, 16)
+                }
                 if workout.isOpenWater, !workout.route.isEmpty {
                     RouteMapView(workout: workout)
                         .cardStyle()
@@ -71,14 +79,6 @@ struct WorkoutDetailView: View {
                 }
                 if !workout.isOpenWater, let venue = workout.poolVenue {
                     PoolVenueCard(venue: venue)
-                        .padding(.horizontal, 16)
-                }
-                if !workout.splits.isEmpty {
-                    splitsSection
-                        .padding(.horizontal, 16)
-                }
-                if !workout.heartRateSamples.isEmpty {
-                    heartRateSection
                         .padding(.horizontal, 16)
                 }
                 if !workout.notes.isEmpty {
