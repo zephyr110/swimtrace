@@ -63,20 +63,7 @@ struct PersonalBestBanner: View {
             }
         }
         .padding(14)
-        .background {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Theme.accent.opacity(0.16), Theme.accent.opacity(0.04)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Theme.accent.opacity(0.22), lineWidth: 0.5)
-                )
-        }
+        .cardSurface(cornerRadius: 16)
     }
 }
 
