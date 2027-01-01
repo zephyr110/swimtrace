@@ -52,6 +52,9 @@ struct WidgetGalleryView: View {
                 mediumBox("月度概览") {
                     MonthCalendarWidgetContent(model: model)
                 }
+                mediumBox("目标总览") {
+                    GoalOverviewWidgetContent(model: model)
+                }
                 mediumBox("横渡海峡", contentPadding: 0) {
                     StraitCrossingWidgetContent(model: model, basemap: currentBasemap(for: model))
                 }

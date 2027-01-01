@@ -8,6 +8,7 @@ struct SwimTraceWidgetBundle: WidgetBundle {
         TodaySummaryWidget()
         MonthGoalWidget()
         YearGoalWidget()
+        GoalOverviewWidget()
         MonthCalendarWidget()
         StraitCrossingWidget()
     }
@@ -92,7 +93,7 @@ struct MonthCalendarWidget: Widget {
             MonthCalendarWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("月度概览")
-        .description("当月日历与累计，以及周/月/年目标三环。")
+        .description("当月日历，以及本月累计里程与用时。")
         .supportedFamilies([.systemMedium])
     }
 }
@@ -112,7 +113,35 @@ private struct MonthCalendarWidgetEntryView: View {
     }
 }
 
-// MARK: - 中卡 2 横渡海峡
+// MARK: - 中卡 2 目标总览
+
+struct GoalOverviewWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "GoalOverviewWidget", provider: WidgetSnapshotProvider()) { entry in
+            GoalOverviewWidgetEntryView(entry: entry)
+        }
+        .configurationDisplayName("目标总览")
+        .description("本周、本月、今年三个目标的完成进度与剩余天数。")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+private struct GoalOverviewWidgetEntryView: View {
+    let entry: WidgetEntry
+
+    var body: some View {
+        Group {
+            if let snapshot = entry.snapshot {
+                GoalOverviewWidgetContent(model: WidgetRenderModel(snapshot: snapshot, now: entry.date))
+            } else {
+                WidgetEmptyStateContent(title: "目标总览")
+            }
+        }
+        .containerBackground(for: .widget) { Theme.background }
+    }
+}
+
+// MARK: - 中卡 3 横渡海峡
 
 struct StraitCrossingWidget: Widget {
     var body: some WidgetConfiguration {
