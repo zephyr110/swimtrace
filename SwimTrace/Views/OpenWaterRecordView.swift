@@ -110,7 +110,7 @@ struct OpenWaterRecordView: View {
                             .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                     }
                 }
-                .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+                .mapStyle(.standard)
                 .onMapCameraChange(frequency: .continuous) { context in
                     visibleRect = context.rect
                 }

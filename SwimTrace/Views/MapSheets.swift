@@ -366,7 +366,6 @@ enum RouteMapShareRenderer {
         options.region = region
         options.size = size
         options.scale = 3
-        options.pointOfInterestFilter = .excludingAll
         options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
         guard let snapshot = try? await MKMapSnapshotter(options: options).start() else { return nil }
         let poster = RouteMapSharePoster(

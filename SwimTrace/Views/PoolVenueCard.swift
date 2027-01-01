@@ -36,7 +36,7 @@ struct PoolVenueCard: View {
                 PoolVenuePin()
             }
         }
-        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        .mapStyle(.standard)
         .frame(height: 150)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .allowsHitTesting(false)

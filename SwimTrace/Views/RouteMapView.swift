@@ -148,7 +148,7 @@ struct RouteMapView: View {
             let points = workout.route.map { MapProjection.project($0.coordinate, in: region, size: geo.size) }
             ZStack {
                 Map(initialPosition: .region(region), interactionModes: [])
-                    .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+                    .mapStyle(.standard)
                 RouteGlow(points: points, endpoint: .pins)
             }
         }
@@ -190,7 +190,7 @@ struct InteractiveRouteMap: View {
     var body: some View {
         GeometryReader { geo in
             Map(position: $camera, interactionModes: [.pan, .zoom])
-                .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+                .mapStyle(.standard)
                 .onMapCameraChange(frequency: .continuous) { context in
                     visibleRect = context.rect
                     onRegionChange?(context.region)
