@@ -17,10 +17,12 @@ struct RoutePinLabel: View {
     }
 }
 
-/// 轨迹端点样式：公开水域用“起 / 终”字牌，横渡海峡用光点
+/// 轨迹端点样式：横渡海峡两端同色光点，公开水域起点 / 终点不同色光点
 enum RouteEndpointStyle {
-    case pins
+    /// 横渡海峡：两端同色（主色）光点
     case dots
+    /// 公开水域：起点青色、终点绿色光点
+    case openWaterDots
 }
 
 /// 轨迹发光线条：三层描边叠出光晕（宽淡 → 中 → 亮核），横渡卡与公开水域地图共用
@@ -44,17 +46,13 @@ struct RouteGlow: View {
                 }
                 switch endpoint {
                 case .dots:
-                    endpointDot(scale: k).position(first)
-                    if points.count > 1 { endpointDot(scale: k).position(last) }
-                case .pins:
-                    // 起点偏左上、终点偏右下（同原 Annotation 锚点）：闭环轨迹两点重合也不互相遮挡
-                    RoutePinLabel(text: "起", color: Theme.accent)
-                        .position(x: first.x - 11, y: first.y - 11)
-                        .accessibilityLabel("起点")
+                    endpointDot(color: Theme.accent, scale: k).position(first)
+                    if points.count > 1 { endpointDot(color: Theme.accent, scale: k).position(last) }
+                case .openWaterDots:
+                    // 闭环轨迹两点重合时终点盖在起点上，绿点仍能看见
+                    endpointDot(color: Theme.accent, scale: k, diameter: 11).position(first)
                     if points.count > 1 {
-                        RoutePinLabel(text: "终", color: Theme.exerciseGreen)
-                            .position(x: last.x + 11, y: last.y + 11)
-                            .accessibilityLabel("终点")
+                        endpointDot(color: Theme.exerciseGreen, scale: k, diameter: 11).position(last)
                     }
                 }
             }
@@ -68,14 +66,14 @@ struct RouteGlow: View {
         return path
     }
 
-    private func endpointDot(scale: CGFloat) -> some View {
+    private func endpointDot(color: Color, scale: CGFloat, diameter: CGFloat = 9) -> some View {
         Circle()
-            .fill(Theme.accent)
-            .frame(width: 9 * scale, height: 9 * scale)
+            .fill(color)
+            .frame(width: diameter * scale, height: diameter * scale)
             .overlay {
                 Circle().stroke(.white.opacity(0.85), lineWidth: 1.5 * scale)
             }
-            .shadow(color: Theme.accent.opacity(0.9), radius: 4 * scale)
+            .shadow(color: color.opacity(0.9), radius: 4 * scale)
     }
 }
 
@@ -145,7 +143,7 @@ struct RouteMapView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            InteractiveRouteMap(route: workout.route, region: region, endpoint: .pins, interactionModes: [.zoom], onTap: { showExpanded = true })
+            InteractiveRouteMap(route: workout.route, region: region, endpoint: .openWaterDots, interactionModes: [.zoom], onTap: { showExpanded = true })
                 .frame(height: 240)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             WeatherStrip(weather: WorkoutWeather(workout: workout))
@@ -166,7 +164,7 @@ struct RouteMapView: View {
 struct InteractiveRouteMap: View {
     let route: [SwimRoutePoint]
     let region: MKCoordinateRegion
-    var endpoint: RouteEndpointStyle = .pins
+    var endpoint: RouteEndpointStyle = .openWaterDots
     /// 卡片里只开双指缩放（单指留给页面滚动与轻触展开），大窗里拖动 + 缩放都开
     var interactionModes: MapInteractionModes = [.pan, .zoom]
     /// 相机变化时回报当前可见区域（分享时按当前取景渲染）
@@ -179,7 +177,7 @@ struct InteractiveRouteMap: View {
     init(
         route: [SwimRoutePoint],
         region: MKCoordinateRegion,
-        endpoint: RouteEndpointStyle = .pins,
+        endpoint: RouteEndpointStyle = .openWaterDots,
         interactionModes: MapInteractionModes = [.pan, .zoom],
         onRegionChange: ((MKCoordinateRegion) -> Void)? = nil,
         onTap: (() -> Void)? = nil

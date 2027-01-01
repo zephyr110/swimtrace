@@ -420,7 +420,7 @@ struct WorkoutSharePoster: View {
         }
     }
 
-    /// 公开水域：静态底图 + 发光轨迹（起 / 终字牌同详情地图）；快照失败时只画轨迹形状兜底
+    /// 公开水域：静态底图 + 发光轨迹（起 / 终光点同详情地图）；快照失败时只画轨迹形状兜底
     @ViewBuilder
     private var routeMapView: some View {
         if let routeMap {
@@ -428,7 +428,7 @@ struct WorkoutSharePoster: View {
                 Image(uiImage: routeMap.image)
                     .resizable()
                     .scaledToFill()
-                RouteGlow(points: routeMap.points, endpoint: .pins)
+                RouteGlow(points: routeMap.points, endpoint: .openWaterDots)
             }
             .frame(width: routeMap.size.width, height: routeMap.size.height)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))

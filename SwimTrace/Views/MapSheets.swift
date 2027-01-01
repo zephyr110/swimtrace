@@ -30,7 +30,7 @@ struct WorkoutRouteMapSheet: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            InteractiveRouteMap(route: workout.route, region: initialRegion, endpoint: .pins) { region in
+            InteractiveRouteMap(route: workout.route, region: initialRegion, endpoint: .openWaterDots) { region in
                 currentRegion = region
             }
             .ignoresSafeArea()
@@ -128,7 +128,7 @@ struct WorkoutRouteMapSheet: View {
             let image = await RouteMapShareRenderer.render(
                 region: region,
                 route: workout.route,
-                endpoint: .pins,
+                endpoint: .openWaterDots,
                 eyebrow: "公开水域 · \(workout.strokeSummary)",
                 title: SwimFormat.meters(workout.distanceMeters),
                 unit: "米",
