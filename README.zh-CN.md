@@ -4,6 +4,14 @@
 
 一款游泳记录 iOS App，视觉对齐 iPhone 健身 App：纯黑背景、三环配色、青色主色、大号等宽数字。SwiftUI + SwiftData + Swift Charts，iOS 18.0+，工程由 xcodegen 生成。
 
+## 界面截图
+
+| 摘要 | 历史 | 数据 |
+| :---: | :---: | :---: |
+| ![摘要](docs/screenshots/summary.png) | ![历史](docs/screenshots/history.png) | ![数据](docs/screenshots/data.png) |
+| **纪录** | **训练详情** | **公开水域** |
+| ![纪录](docs/screenshots/records.png) | ![训练详情](docs/screenshots/detail.png) | ![公开水域](docs/screenshots/open-water.png) |
+
 ## 功能
 
 - **训练记录**：手动录入（100 / 50 / 25 米分段或总用时）＋ Apple 健康导入（自动跳过已导入）；泳池 25 / 50 米与自定义；泳姿多选；可选游泳馆（搜索或当前位置），详情页有场馆地图卡

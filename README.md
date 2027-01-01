@@ -4,6 +4,14 @@ English | [简体中文](README.zh-CN.md)
 
 An iOS app for logging swims, styled after the iPhone Fitness app: pure black background, activity ring colors, cyan accent and large monospaced numerals. SwiftUI + SwiftData + Swift Charts, iOS 18.0+, project generated with xcodegen.
 
+## Screenshots
+
+| Summary | History | Data |
+| :---: | :---: | :---: |
+| ![Summary](docs/screenshots/summary.png) | ![History](docs/screenshots/history.png) | ![Data](docs/screenshots/data.png) |
+| **Records** | **Workout detail** | **Open water** |
+| ![Records](docs/screenshots/records.png) | ![Workout detail](docs/screenshots/detail.png) | ![Open water](docs/screenshots/open-water.png) |
+
 ## Features
 
 - **Workouts**: manual entry (100 / 50 / 25 m splits or total time) and Apple Health import (skips already-imported workouts); pool length 25 / 50 m or custom; multi-select strokes; optional pool venue (search or current location) with a map card on detail
