@@ -132,6 +132,15 @@ enum HealthWorkoutMapper {
         }
     }
 
+    /// 训练结束后的心率回落序列：取 [end, end + 3 分钟) 窗口，用时相对训练结束
+    static func postWorkoutHeartRateSeries(
+        of samples: [HeartRateRawSample],
+        from end: Date,
+        maxCount: Int = 90
+    ) -> [HeartRateSample] {
+        heartRateSeries(of: samples, from: end, to: end.addingTimeInterval(PostWorkoutHeartRate.window), maxCount: maxCount)
+    }
+
     private static func positiveInt(_ value: Double?) -> Int? {
         guard let value, value.isFinite, value > 0 else { return nil }
         let rounded = Int(value.rounded())
