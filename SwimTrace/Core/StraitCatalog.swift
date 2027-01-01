@@ -26,6 +26,18 @@ struct StraitCrossing: Equatable {
     }
 }
 
+/// 一座海峡的解锁状态：累计里程首次达到最窄宽度即解锁
+struct StraitUnlock: Identifiable, Equatable {
+    let strait: Strait
+    /// 解锁那次训练的日期；未解锁为 nil
+    let unlockedDate: Date?
+    /// 当前累计里程
+    let totalMeters: Int
+
+    var id: String { strait.id }
+    var isUnlocked: Bool { unlockedDate != nil }
+}
+
 enum StraitCatalog {
     /// 按最窄宽度升序；横渡线取底图两岸最窄处，长度与公开的“最窄宽度”同量级
     static let all: [Strait] = [
@@ -133,6 +145,25 @@ enum StraitCatalog {
     static func crossing(for meters: Int) -> StraitCrossing? {
         guard let strait = all.last(where: { $0.widthMeters <= meters }) else { return nil }
         return StraitCrossing(strait: strait, count: Double(meters) / Double(strait.widthMeters))
+    }
+
+    /// 全部海峡的解锁状态（按最窄宽度升序）：累计里程首次达到海峡宽度的那次训练即解锁
+    static func unlocks(for workouts: [WorkoutSnapshot]) -> [StraitUnlock] {
+        let sorted = workouts.sorted { $0.date < $1.date }
+        let totalMeters = sorted.reduce(0) { $0 + $1.distanceMeters }
+        var unlockedDates: [Date?] = Array(repeating: nil, count: all.count)
+        var sum = 0
+        var next = 0
+        for workout in sorted {
+            sum += workout.distanceMeters
+            while next < all.count, all[next].widthMeters <= sum {
+                unlockedDates[next] = workout.date
+                next += 1
+            }
+        }
+        return zip(all, unlockedDates).map { strait, date in
+            StraitUnlock(strait: strait, unlockedDate: date, totalMeters: totalMeters)
+        }
     }
 
     /// 两端点间的弧线（二次贝塞尔，控制点沿弦的法线外推 bend 倍弦长）
