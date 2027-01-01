@@ -485,14 +485,11 @@ struct WorkoutDetailView: View {
             HeartRateChartView(data: data, selectedDate: $selectedHeartRateDate)
                 .frame(height: 190)
                 .sensoryFeedback(.selection, trigger: selectedHeartRatePointID) { _, newValue in newValue != nil }
-            HStack(spacing: 5) {
-                DashedSwatch()
-                Text("平均 \(Int(data.average.rounded())) 次/分")
-                    .monospacedDigit()
-                Spacer(minLength: 0)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            Text("平均 \(Int(data.average.rounded())) 次/分")
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .cardStyle()
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))

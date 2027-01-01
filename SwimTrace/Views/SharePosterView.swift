@@ -367,7 +367,7 @@ struct WorkoutSharePoster: View {
 
     // MARK: 心率
 
-    /// 心率卡：折线图 + 平均虚线图例（同详情心率卡，静态不可点选）
+    /// 心率卡：折线图 + 平均读数（同详情心率卡，静态不可点选）
     private var heartRateCard: some View {
         let data = HeartRateChartData(workout: workout)
         return VStack(alignment: .leading, spacing: 12) {
@@ -375,14 +375,11 @@ struct WorkoutSharePoster: View {
                 .font(.title3.weight(.bold))
             HeartRateChartView(data: data, animated: false)
                 .frame(height: 190)
-            HStack(spacing: 5) {
-                DashedSwatch()
-                Text("平均 \(Int(data.average.rounded())) 次/分")
-                    .monospacedDigit()
-                Spacer(minLength: 0)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            Text("平均 \(Int(data.average.rounded())) 次/分")
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .posterCard()
     }

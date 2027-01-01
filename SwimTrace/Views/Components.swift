@@ -284,20 +284,6 @@ struct PeriodMenu: View {
     }
 }
 
-// MARK: - 图例虚线
-
-/// 图例用的短虚线，线型和图里的平均虚线一致
-struct DashedSwatch: View {
-    var body: some View {
-        Path { path in
-            path.move(to: CGPoint(x: 0, y: 0.5))
-            path.addLine(to: CGPoint(x: 14, y: 0.5))
-        }
-        .stroke(Color.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-        .frame(width: 14, height: 1)
-    }
-}
-
 // MARK: - 流式布局
 
 /// 横向流式布局：一行放不下就换行（胶囊标签组用）
