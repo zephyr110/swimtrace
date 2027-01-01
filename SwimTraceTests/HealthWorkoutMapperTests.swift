@@ -14,35 +14,71 @@ final class HealthWorkoutMapperTests: XCTestCase {
         XCTAssertEqual(HealthWorkoutMapper.stroke(fromHealthRaw: 99), .unknown)
     }
 
-    func test25mPoolMergesLapsIntoPairs() {
-        // 25 米池 60 趟 × 40 秒 = 1500 米 → 30 段、每段 80 秒
-        let splits = HealthWorkoutMapper.splits(fromLapDurations: Array(repeating: 40, count: 60), totalDistance: 1500)
-        XCTAssertEqual(splits.count, 30)
-        XCTAssertTrue(splits.allSatisfy { $0.distanceMeters == 50 && abs($0.seconds - 80) < 0.0001 })
+    /// 按趟时长造连续趟，gap 为趟间空档秒数
+    private func laps(_ durations: [Double], gap: Double = 0) -> [LapInterval] {
+        var t = 0.0
+        return durations.map { duration in
+            let lap = LapInterval(start: Date(timeIntervalSince1970: t), end: Date(timeIntervalSince1970: t + duration))
+            t += duration + gap
+            return lap
+        }
+    }
+
+    func test25mPoolKeepsNativeLapLength() {
+        // 25 米池 60 趟 × 40 秒 = 1500 米 → 60 段原生 25 米
+        let splits = HealthWorkoutMapper.splits(fromLaps: laps(Array(repeating: 40, count: 60)), totalDistance: 1500)
+        XCTAssertEqual(splits.count, 60)
+        XCTAssertTrue(splits.allSatisfy { $0.distanceMeters == 25 && abs($0.seconds - 40) < 0.0001 && $0.restSecondsBefore == nil })
     }
 
     func test50mPoolOneLapPerSplit() {
-        let splits = HealthWorkoutMapper.splits(fromLapDurations: [50, 49, 51], totalDistance: 150)
+        let splits = HealthWorkoutMapper.splits(fromLaps: laps([50, 49, 51]), totalDistance: 150)
         XCTAssertEqual(splits.map(\.seconds), [50, 49, 51])
         XCTAssertTrue(splits.allSatisfy { $0.distanceMeters == 50 })
     }
 
-    func test100mLapsSplitPerHalf() {
-        // 100 米池 15 趟 × 100 秒 = 1500 米 → 30 段、每段 50 秒
-        let splits = HealthWorkoutMapper.splits(fromLapDurations: Array(repeating: 100, count: 15), totalDistance: 1500)
-        XCTAssertEqual(splits.count, 30)
-        XCTAssertTrue(splits.allSatisfy { $0.distanceMeters == 50 && abs($0.seconds - 50) < 0.0001 })
+    func test100mLapsKeepNativeLapLength() {
+        // 100 米池 15 趟 × 100 秒 = 1500 米 → 15 段 100 米，不再拆半
+        let splits = HealthWorkoutMapper.splits(fromLaps: laps(Array(repeating: 100, count: 15)), totalDistance: 1500)
+        XCTAssertEqual(splits.count, 15)
+        XCTAssertTrue(splits.allSatisfy { $0.distanceMeters == 100 && abs($0.seconds - 100) < 0.0001 })
+    }
+
+    func testGapBetweenLapsBecomesRest() {
+        // 趟间 15.26 秒空档 → 记到后一趟的开始前，保留 1 位小数；首趟没有休息
+        let splits = HealthWorkoutMapper.splits(fromLaps: laps([40, 40, 40], gap: 15.26), totalDistance: 150)
+        XCTAssertEqual(splits.map(\.restSecondsBefore), [nil, 15.3, 15.3])
+
+        // 贴边转身（空档 < 0.5 秒）不算休息
+        let tight = HealthWorkoutMapper.splits(fromLaps: laps([40, 40], gap: 0.2), totalDistance: 100)
+        XCTAssertTrue(tight.allSatisfy { $0.restSecondsBefore == nil })
+    }
+
+    func testShortLapsMergeInto50mGroups() {
+        // 12.5 米趟 16 趟 = 200 米，4 趟合成一段 50 米；组间空档记到组首趟
+        let splits = HealthWorkoutMapper.splits(fromLaps: laps(Array(repeating: 10, count: 16), gap: 5), totalDistance: 200)
+        XCTAssertEqual(splits.count, 4)
+        XCTAssertTrue(splits.allSatisfy { $0.distanceMeters == 50 && abs($0.seconds - 40) < 0.0001 })
+        XCTAssertEqual(splits.map(\.restSecondsBefore), [nil, 5, 5, 5])
+    }
+
+    func testLongLapsSplitIntoFour50mPieces() {
+        // 200 米趟 3 趟 = 600 米 → 每趟拆 4 段 50 米，空档只记在每趟首片之前
+        let splits = HealthWorkoutMapper.splits(fromLaps: laps([120, 120, 120], gap: 20), totalDistance: 600)
+        XCTAssertEqual(splits.count, 12)
+        XCTAssertTrue(splits.allSatisfy { $0.distanceMeters == 50 && abs($0.seconds - 30) < 0.0001 })
+        XCTAssertEqual(splits.map(\.restSecondsBefore), [nil, nil, nil, nil, 20, nil, nil, nil, 20, nil, nil, nil])
     }
 
     func testLapLengthNotDivisibleReturnsEmpty() {
         // 1500 / 41 ≈ 36.59 米/趟，无法折算为 50 米分段
-        let splits = HealthWorkoutMapper.splits(fromLapDurations: Array(repeating: 35, count: 41), totalDistance: 1500)
+        let splits = HealthWorkoutMapper.splits(fromLaps: laps(Array(repeating: 35, count: 41)), totalDistance: 1500)
         XCTAssertTrue(splits.isEmpty)
     }
 
     func testEmptyLapsOrTooShortReturnsEmpty() {
-        XCTAssertTrue(HealthWorkoutMapper.splits(fromLapDurations: [], totalDistance: 1500).isEmpty)
-        XCTAssertTrue(HealthWorkoutMapper.splits(fromLapDurations: [20], totalDistance: 25).isEmpty)
+        XCTAssertTrue(HealthWorkoutMapper.splits(fromLaps: [], totalDistance: 1500).isEmpty)
+        XCTAssertTrue(HealthWorkoutMapper.splits(fromLaps: laps([20]), totalDistance: 25).isEmpty)
     }
 
     func testOpenWaterLocationMapping() {

@@ -8,7 +8,6 @@ struct RouteBoundingBox: Equatable {
     var lonDelta: Double
 }
 
-/// 轨迹的几何计算：大圆距离累加与包围盒（纯逻辑，可单测）
 enum RouteCalculator {
     /// 轨迹总里程（米）：相邻点大圆距离累加后取整
     static func distanceMeters(of route: [SwimRoutePoint]) -> Int {
@@ -20,7 +19,6 @@ enum RouteCalculator {
         return Int(total.rounded())
     }
 
-    /// 两点间大圆距离（米）
     static func haversineMeters(_ a: SwimRoutePoint, _ b: SwimRoutePoint) -> Double {
         let earthRadius = 6_371_000.0
         let lat1 = a.latitude * .pi / 180

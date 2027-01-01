@@ -1,13 +1,11 @@
 import Foundation
 
-/// 区间汇总与活跃度统计
 enum WorkoutStats {
     struct Summary {
         var count: Int = 0
         var distanceMeters: Int = 0
         var durationSeconds: Double = 0
 
-        /// 汇总平均配速（每 100 米）
         var avgPacePer100: Double? {
             guard distanceMeters > 0, durationSeconds > 0 else { return nil }
             return durationSeconds / Double(distanceMeters) * 100

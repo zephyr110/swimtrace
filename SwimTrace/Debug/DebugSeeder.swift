@@ -101,28 +101,48 @@ enum DebugSeeder {
             return samples.map { HeartRateSample(elapsedSeconds: $0.elapsedSeconds, bpm: $0.bpm + shift) }
         }
 
+        // 天气单独用一个随机流，不打乱配速、心率一直用的那条随机序列
+        var weatherRng = SeededRandom(seed: 20261231)
+
         func makeWorkout(
             daysAgo: Int,
             distance: Int,
             stroke: SwimStroke,
             strokes: [SwimStroke] = [],
+            strokeMeters: [SwimStroke: Int] = [:],
             poolLength: Int,
             id: UUID? = nil,
             venue: PoolVenue? = nil,
             withSplits: Bool = true,
+            splitLength: Int? = nil,
             notes: String = ""
         ) -> SwimWorkout {
             var splits: [SwimSplit] = []
+            var restTotal = 0.0
             let basePace = max(35, 59 - Double(70 - daysAgo) * 0.13 + rng.double(-0.8...0.8))
             if withSplits {
-                let count = distance / 50
-                splits = (0..<count).map { _ in
-                    let seconds = ((max(20, basePace + rng.double(-0.6...0.6))) * 10).rounded() / 10
-                    return SwimSplit(distanceMeters: 50, seconds: seconds)
+                let unit = splitLength ?? (poolLength == 25 ? 25 : 50)
+                let count = distance / unit
+                // 每组取 1–4 个 100 米块，休息落在 100 米边界上，任意粒度聚合都不出碎片
+                let candidates = [1, 2, 3, 4].filter { $0 * 100 <= distance / 2 }
+                let blocksPerSet = candidates.isEmpty ? nil : candidates[rng.int(0...(candidates.count - 1))]
+                let setSplits = (blocksPerSet ?? 0) * (100 / unit)
+                var restAfterIndex: [Int: Double] = [:]
+                if setSplits > 0 {
+                    for index in stride(from: setSplits, to: count, by: setSplits) {
+                        restAfterIndex[index] = Double(rng.int(15...40))
+                    }
                 }
+                splits = (0..<count).map { index in
+                    let per50 = max(20, basePace + rng.double(-0.6...0.6))
+                    let seconds = ((per50 * Double(unit) / 50) * 10).rounded() / 10
+                    return SwimSplit(distanceMeters: unit, seconds: seconds, restSecondsBefore: restAfterIndex[index])
+                }
+                restTotal = restAfterIndex.values.reduce(0, +)
+                if restTotal > 0 { restTotal += Double(rng.int(15...45)) }
             }
             let duration = withSplits
-                ? splits.reduce(0) { $0 + $1.seconds }
+                ? splits.reduce(0) { $0 + $1.seconds } + restTotal
                 : Double(distance) / 50.0 * basePace
             let strokeCount = Int(
                 (Double(distance) / Double(poolLength) * strokesPerLength(stroke, poolLength: poolLength) + rng.double(-4...4)).rounded()
@@ -138,6 +158,7 @@ enum DebugSeeder {
                 poolLengthMeters: poolLength,
                 stroke: stroke,
                 strokes: strokes,
+                strokeMeters: strokeMeters,
                 splits: splits,
                 poolVenue: venue,
                 heartRateSamples: heartRateSeries(average: heartRate, duration: duration),
@@ -145,6 +166,9 @@ enum DebugSeeder {
                 averageHeartRate: heartRate,
                 activeEnergyKcal: kcal,
                 waterTemperatureCelsius: poolLength == 25 ? 27.0 : 26.5,
+                airTemperatureCelsius: (weatherRng.double(6...24) * 10).rounded() / 10,
+                humidityPercent: weatherRng.int(45...88),
+                airQualityIndex: weatherRng.int(28...118),
                 notes: notes
             )
         }
@@ -163,13 +187,17 @@ enum DebugSeeder {
             let id = UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", i + 1))
             let stroke = strokeCycle[i % strokeCycle.count]
             let pool = stroke == .breaststroke ? 25 : 50
-            // 最后一条（3800 米）演示多泳姿：六种泳姿全选
+            // 最后一条（3800 米）演示多泳姿：六种泳姿全选，各自米数
             let strokes: [SwimStroke] = i == milestones.count - 1 ? SwimStroke.pickerCases : []
+            let strokeMeters: [SwimStroke: Int] = i == milestones.count - 1
+                ? [.freestyle: 1200, .breaststroke: 600, .backstroke: 600, .butterfly: 400, .kickboard: 400, .medley: 600]
+                : [:]
             let workout = makeWorkout(
                 daysAgo: daysAgo,
                 distance: distance,
                 stroke: stroke,
                 strokes: strokes,
+                strokeMeters: strokeMeters,
                 poolLength: pool,
                 id: id,
                 venue: venues[i % venues.count]
@@ -188,9 +216,28 @@ enum DebugSeeder {
             )
         }
 
-        // 本周两条：凑成 3,500 / 5,000
-        context.insert(makeWorkout(daysAgo: 1, distance: 1500, stroke: .freestyle, poolLength: 50, venue: venues[0]))
-        context.insert(makeWorkout(daysAgo: 0, distance: 2000, stroke: .freestyle, poolLength: 50, venue: venues[0]))
+        // 本周两条：凑成 3,500 / 5,000；一条 50 米粒度，一条 100 米原生粒度
+        context.insert(
+            makeWorkout(
+                daysAgo: 1,
+                distance: 1500,
+                stroke: .freestyle,
+                poolLength: 50,
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000096"),
+                venue: venues[0]
+            )
+        )
+        context.insert(
+            makeWorkout(
+                daysAgo: 0,
+                distance: 2000,
+                stroke: .freestyle,
+                poolLength: 50,
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000097"),
+                venue: venues[0],
+                splitLength: 100
+            )
+        )
 
         // 一条无分段的旧训练
         context.insert(
@@ -205,13 +252,14 @@ enum DebugSeeder {
             )
         )
 
-        // 一条六种泳姿全选的训练：演示多泳姿胶囊换行
+        // 一条六种泳姿全选的训练：演示多泳姿胶囊换行与分泳姿米数
         context.insert(
             makeWorkout(
                 daysAgo: 2,
                 distance: 900,
                 stroke: .freestyle,
                 strokes: SwimStroke.pickerCases,
+                strokeMeters: [.freestyle: 300, .breaststroke: 150, .backstroke: 150, .butterfly: 100, .kickboard: 100, .medley: 100],
                 poolLength: 50,
                 id: UUID(uuidString: "00000000-0000-0000-0000-000000000098"),
                 venue: venues[2]
@@ -255,6 +303,8 @@ enum DebugSeeder {
                 activeEnergyKcal: Int((lakeDuration / 60 * 10.5).rounded()),
                 waterTemperatureCelsius: 12.0,
                 airTemperatureCelsius: 7.0,
+                humidityPercent: 58,
+                airQualityIndex: 72,
                 notes: "西湖公开水域 · GPS 轨迹"
             )
         )

@@ -41,16 +41,19 @@ struct WorkoutSharePoster: View {
 
     private var strokeColor: Color { Theme.strokeColor(workout.stroke) }
 
+    /// 海报固定按记录时的分段粒度展示，不能切换
+    private var splitGranularity: Int { SplitGranularity.defaultGranularity(for: workout.splits) }
+
+    private var splitBlocks: [SwimSplit] {
+        SplitGranularity.aggregated(workout.splits, to: splitGranularity) ?? workout.splits
+    }
+
     private var averageSplitSeconds: Double? {
-        let splits = workout.splits
-        guard !splits.isEmpty else { return nil }
-        return splits.reduce(0) { $0 + $1.seconds } / Double(splits.count)
+        SplitGranularity.averageSeconds(workout.splits, per: splitGranularity)
     }
 
     private var fastestIndex: Int? {
-        let splits = workout.splits
-        guard !splits.isEmpty else { return nil }
-        return splits.indices.min(by: { splits[$0].seconds < splits[$1].seconds })
+        SplitGranularity.fastestIndex(splitBlocks, per: splitGranularity)
     }
 
     var body: some View {
@@ -184,10 +187,10 @@ struct WorkoutSharePoster: View {
     private var splitsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("每 50 米分段")
+                Text("每 \(splitGranularity) 米分段")
                     .font(.title3.weight(.bold))
                 Spacer()
-                if let average = averageSplitSeconds, workout.splits.count > 1 {
+                if let average = averageSplitSeconds, splitBlocks.count > 1 {
                     Text("平均 \(SwimFormat.pace(average))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -201,7 +204,7 @@ struct WorkoutSharePoster: View {
                         .padding(.leading, 6)
                 }
             }
-            SplitsBarChart(splits: workout.splits)
+            SplitsBarChart(splits: splitBlocks, granularity: splitGranularity)
                 .frame(height: 180)
         }
         .posterCard()
@@ -306,7 +309,6 @@ struct SharePreviewSheet: View {
     }
 }
 
-/// 系统分享面板（UIActivityViewController）
 struct ActivityView: UIViewControllerRepresentable {
     let activityItems: [Any]
 

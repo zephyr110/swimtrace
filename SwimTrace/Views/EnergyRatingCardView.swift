@@ -165,9 +165,7 @@ struct EnergyRatingCardView: View {
             .padding(.top, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(Theme.hairline)
-                    .frame(height: 0.5)
+                Hairline()
             }
             .contentShape(Rectangle())
         }

@@ -268,7 +268,7 @@ struct StraitMapSheet: View {
 }
 
 /// 大窗顶部的玻璃圆钮（关闭 / 分享共用）
-private struct SheetGlassButton<Content: View>: View {
+struct SheetGlassButton<Content: View>: View {
     let label: String
     let action: () -> Void
     @ViewBuilder let content: Content

@@ -7,15 +7,6 @@ enum GoalPeriod: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// 环上的短名
-    var shortTitle: String {
-        switch self {
-        case .week: "周"
-        case .month: "月"
-        case .year: "年"
-        }
-    }
-
     var title: String {
         switch self {
         case .week: "本周"

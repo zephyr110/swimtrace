@@ -74,7 +74,6 @@ final class VenueLocator: NSObject, CLLocationManagerDelegate {
 
 /// MapKit 新旧接口适配：iOS 26 起用 location / address，之前退回已弃用的 placemark / CLGeocoder
 enum VenueGeocoder {
-    /// 搜索结果转场馆
     static func venue(from item: MKMapItem) -> PoolVenue? {
         if #available(iOS 26.0, *) {
             let coordinate = item.location.coordinate

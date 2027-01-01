@@ -30,7 +30,6 @@ enum HealthImportError: LocalizedError {
     }
 }
 
-/// 从 Apple 健康拉取游泳训练并写入 SwiftData。
 final class HealthKitImporter {
     private let store = HKHealthStore()
 
@@ -185,17 +184,18 @@ final class HealthKitImporter {
         let locationRaw = metadata[HKMetadataKeySwimmingLocationType] as? Int
         let isOpenWater = HealthWorkoutMapper.isOpenWater(fromLocationRaw: locationRaw)
         let isPool = locationRaw == HKWorkoutSwimmingLocationType.pool.rawValue
-        let lapDurations: [Double] = (hk.workoutEvents ?? [])
+        let laps: [LapInterval] = (hk.workoutEvents ?? [])
             .filter { $0.type == .lap }
-            .map { $0.dateInterval.duration }
+            .map { LapInterval(start: $0.dateInterval.start, end: $0.dateInterval.end) }
+            .sorted { $0.start < $1.start }
 
         let stroke = HealthWorkoutMapper.stroke(
             fromHealthRaw: metadata[HKMetadataKeySwimmingStrokeStyle] as? Int
         )
 
         let splits: [SwimSplit]
-        if !isOpenWater, isPool || lapDurations.count >= 2 {
-            splits = HealthWorkoutMapper.splits(fromLapDurations: lapDurations, totalDistance: totalDistance)
+        if !isOpenWater, isPool || laps.count >= 2 {
+            splits = HealthWorkoutMapper.splits(fromLaps: laps, totalDistance: totalDistance)
         } else {
             splits = []
         }
@@ -204,8 +204,8 @@ final class HealthKitImporter {
         var poolLength = 50
         if isOpenWater {
             poolLength = 0
-        } else if !lapDurations.isEmpty {
-            let avgLap = Double(totalDistance) / Double(lapDurations.count)
+        } else if !laps.isEmpty {
+            let avgLap = Double(totalDistance) / Double(laps.count)
             poolLength = abs(avgLap - 25) < 8 ? 25 : 50
         }
 

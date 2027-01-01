@@ -28,7 +28,7 @@ final class WeatherClientTests: XCTestCase {
         XCTAssertEqual(forecast?.host, "api.open-meteo.com")
         XCTAssertEqual(forecast?.path, "/v1/forecast")
         let airItems = URLComponents(url: forecast!, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertTrue(airItems.contains(URLQueryItem(name: "hourly", value: "temperature_2m")))
+        XCTAssertTrue(airItems.contains(URLQueryItem(name: "hourly", value: "temperature_2m,relative_humidity_2m")))
         XCTAssertTrue(airItems.contains(URLQueryItem(name: "start_date", value: "2026-12-29")))
         XCTAssertTrue(airItems.contains(URLQueryItem(name: "end_date", value: "2026-12-29")))
         XCTAssertTrue(airItems.contains(URLQueryItem(name: "timezone", value: "GMT")))
@@ -39,6 +39,65 @@ final class WeatherClientTests: XCTestCase {
         XCTAssertEqual(marine?.path, "/v1/marine")
         let seaItems = URLComponents(url: marine!, resolvingAgainstBaseURL: false)?.queryItems ?? []
         XCTAssertTrue(seaItems.contains(URLQueryItem(name: "hourly", value: "sea_surface_temperature")))
+
+        let airQuality = WeatherClient.airQualityURL(spot)
+        XCTAssertEqual(airQuality?.host, "air-quality-api.open-meteo.com")
+        XCTAssertEqual(airQuality?.path, "/v1/air-quality")
+        let aqiItems = URLComponents(url: airQuality!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertTrue(aqiItems.contains(URLQueryItem(name: "hourly", value: "us_aqi")))
+        XCTAssertTrue(aqiItems.contains(URLQueryItem(name: "start_date", value: "2026-12-29")))
+    }
+
+    func testSpotForPoolVenueUsesMidTime() {
+        let venue = PoolVenue(name: "黄龙体育中心游泳馆", address: "杭州市西湖区黄龙路 1 号", latitude: 30.2709, longitude: 120.1364)
+        let startedAt = utcDate(2026, 12, 30, 16)
+        let spot = WeatherClient.spot(venue: venue, startedAt: startedAt, durationSeconds: 1800)
+        XCTAssertEqual(spot.latitude, 30.2709)
+        XCTAssertEqual(spot.longitude, 120.1364)
+        XCTAssertEqual(spot.date, startedAt.addingTimeInterval(900))
+    }
+
+    func testParsesHumidityAndAirQualityAtMatchingUTCHour() {
+        let forecast = Data("""
+        {"hourly":{"time":["2026-12-29T00:00","2026-12-29T01:00","2026-12-29T02:00"],"relative_humidity_2m":[78.4,62.6,null]}}
+        """.utf8)
+        XCTAssertEqual(WeatherClient.humidity(from: forecast, at: utcDate(2026, 12, 29, 0)), 78)
+        XCTAssertEqual(WeatherClient.humidity(from: forecast, at: utcDate(2026, 12, 29, 1)), 63)
+        // 缺值 / 小时对不上返回 nil
+        XCTAssertNil(WeatherClient.humidity(from: forecast, at: utcDate(2026, 12, 29, 2)))
+        XCTAssertNil(WeatherClient.humidity(from: forecast, at: utcDate(2026, 12, 29, 5)))
+        // 超出 0...100 的脏值不要
+        let bogus = Data("""
+        {"hourly":{"time":["2026-12-29T00:00"],"relative_humidity_2m":[142]}}
+        """.utf8)
+        XCTAssertNil(WeatherClient.humidity(from: bogus, at: utcDate(2026, 12, 29, 0)))
+
+        let airQuality = Data("""
+        {"hourly":{"time":["2026-12-29T00:00","2026-12-29T01:00"],"us_aqi":[71.6,null]}}
+        """.utf8)
+        XCTAssertEqual(WeatherClient.airQuality(from: airQuality, at: utcDate(2026, 12, 29, 0)), 72)
+        XCTAssertNil(WeatherClient.airQuality(from: airQuality, at: utcDate(2026, 12, 29, 1)))
+        // 空气质量接口的响应里没有气温字段
+        XCTAssertNil(WeatherClient.temperature(from: airQuality, hourlyKey: "temperature_2m", at: utcDate(2026, 12, 29, 0)))
+    }
+
+    func testApplyFillsOnlyMissingFields() {
+        let workout = SwimWorkout(date: utcDate(2026, 12, 29, 8), distanceMeters: 1000, durationSeconds: 1200, airTemperatureCelsius: 7.0)
+        let snapshot = WeatherClient.Snapshot(
+            airTemperatureCelsius: 9.8,
+            waterTemperatureCelsius: 12.5,
+            humidityPercent: 62,
+            airQualityIndex: 72
+        )
+        XCTAssertTrue(WeatherClient.apply(snapshot, to: workout))
+        // 手填过的气温不动，缺的补上
+        XCTAssertEqual(workout.airTemperatureCelsius, 7.0)
+        XCTAssertEqual(workout.waterTemperatureCelsius, 12.5)
+        XCTAssertEqual(workout.humidityPercent, 62)
+        XCTAssertEqual(workout.airQualityIndex, 72)
+
+        // 全部已有值时不再写
+        XCTAssertFalse(WeatherClient.apply(snapshot, to: workout))
     }
 
     func testParsesTemperatureAtMatchingUTCHour() {

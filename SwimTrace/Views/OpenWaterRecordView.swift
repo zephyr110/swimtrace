@@ -3,7 +3,6 @@ import SwiftData
 import MapKit
 import UIKit
 
-/// 公开水域 GPS 实时记录页
 struct OpenWaterRecordView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -392,15 +391,13 @@ struct OpenWaterRecordView: View {
         attachWeather(to: workout, route: result.route, startedAt: startedAt, durationSeconds: result.durationSeconds)
     }
 
-    /// 训练已保存，异步补当时当地气温 / 海表温度，取到再写回；失败静默
+    /// 训练已保存，异步补当时当地的气温 / 湿度 / 海表温度 / 空气质量，取到再写回；失败静默
     private func attachWeather(to workout: SwimWorkout, route: [SwimRoutePoint], startedAt: Date, durationSeconds: Double) {
         guard let spot = WeatherClient.spot(route: route, startedAt: startedAt, durationSeconds: durationSeconds) else { return }
         let modelContext = context
         Task { @MainActor in
             let snapshot = await WeatherClient.fetch(spot)
-            guard snapshot.airTemperatureCelsius != nil || snapshot.waterTemperatureCelsius != nil else { return }
-            if let air = snapshot.airTemperatureCelsius { workout.airTemperatureCelsius = air }
-            if let water = snapshot.waterTemperatureCelsius { workout.waterTemperatureCelsius = water }
+            guard WeatherClient.apply(snapshot, to: workout) else { return }
             try? modelContext.save()
         }
     }

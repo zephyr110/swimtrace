@@ -48,4 +48,35 @@ final class SwimWorkoutStrokesTests: XCTestCase {
         let unknown = WorkoutSnapshot(id: UUID(), date: Date(), distanceMeters: 1000, durationSeconds: 1200, splits: [])
         XCTAssertTrue(unknown.allStrokes.isEmpty)
     }
+
+    func testStrokeMetersOnlyKeptForSelectedMultiStrokes() {
+        let multi = SwimWorkout(
+            distanceMeters: 900,
+            durationSeconds: 1200,
+            stroke: .freestyle,
+            strokes: [.freestyle, .breaststroke],
+            strokeMeters: [.freestyle: 600, .breaststroke: 300, .butterfly: 100]
+        )
+        XCTAssertEqual(multi.strokeMeters, [.freestyle: 600, .breaststroke: 300])
+
+        // 收窄回单泳姿后不再保留分泳姿米数
+        multi.strokes = [.freestyle]
+        XCTAssertTrue(multi.strokeMeters.isEmpty)
+
+        // 单泳姿传了各泳姿米数也不存：单泳姿的米数就是总距离
+        let single = SwimWorkout(
+            distanceMeters: 900,
+            durationSeconds: 1200,
+            stroke: .freestyle,
+            strokes: [.freestyle],
+            strokeMeters: [.freestyle: 900]
+        )
+        XCTAssertTrue(single.strokeMeters.isEmpty)
+    }
+
+    func testSettingStrokeMetersDropsUnselectedStrokes() {
+        let multi = workout(stroke: .freestyle, strokes: [.freestyle, .backstroke])
+        multi.strokeMeters = [.freestyle: 400, .backstroke: 400, .medley: 200]
+        XCTAssertEqual(multi.strokeMeters, [.freestyle: 400, .backstroke: 400])
+    }
 }

@@ -6,7 +6,6 @@ enum WorkoutSource: String, Codable {
     case appleHealth
 }
 
-/// 一条游泳训练记录。
 /// 为兼容 CloudKit：所有属性带默认值，不使用 unique 约束。
 @Model
 final class SwimWorkout {
@@ -18,7 +17,9 @@ final class SwimWorkout {
     var strokeRaw: String = SwimStroke.freestyle.rawValue
     /// 本次训练的全部泳姿（按表单顺序）；空数组表示旧数据或单泳姿，退回 strokeRaw
     var strokesRaw: [String] = []
-    /// 每 50 米分段（可空：无分段的训练只参与“整次恰好等于 D”的最速候选）
+    /// 多泳姿训练每种泳姿的米数（键为泳姿 rawValue）；单泳姿或旧数据为空
+    var strokeMetersRaw: [String: Int] = [:]
+    /// 分段（100 / 50 / 25 米粒度，可空：无分段的训练只参与“整次恰好等于 D”的最速候选）
     var splits: [SwimSplit] = []
     /// 公开水域：没有泳池长度与分段，可带 GPS 轨迹
     var isOpenWater: Bool = false
@@ -34,6 +35,9 @@ final class SwimWorkout {
     var activeEnergyKcal: Int?
     var waterTemperatureCelsius: Double?
     var airTemperatureCelsius: Double?
+    /// 训练时当地相对湿度（%）与空气质量指数（US AQI），由天气接口补全，可空
+    var humidityPercent: Int?
+    var airQualityIndex: Int?
     var notes: String = ""
     var sourceRaw: String = WorkoutSource.manual.rawValue
     /// 来自 Apple 健康时记录 HKWorkout 的 UUID，用于去重
@@ -48,6 +52,7 @@ final class SwimWorkout {
         poolLengthMeters: Int = 50,
         stroke: SwimStroke = .freestyle,
         strokes: [SwimStroke] = [],
+        strokeMeters: [SwimStroke: Int] = [:],
         splits: [SwimSplit] = [],
         isOpenWater: Bool = false,
         route: [SwimRoutePoint] = [],
@@ -58,6 +63,8 @@ final class SwimWorkout {
         activeEnergyKcal: Int? = nil,
         waterTemperatureCelsius: Double? = nil,
         airTemperatureCelsius: Double? = nil,
+        humidityPercent: Int? = nil,
+        airQualityIndex: Int? = nil,
         notes: String = "",
         source: WorkoutSource = .manual,
         healthKitUUID: UUID? = nil
@@ -72,6 +79,12 @@ final class SwimWorkout {
         if !listed.isEmpty {
             self.strokesRaw = listed.map(\.rawValue)
             self.strokeRaw = listed[0].rawValue
+            // 单泳姿的米数就是总距离，只存多泳姿的分项
+            if listed.count > 1 {
+                self.strokeMetersRaw = Dictionary(uniqueKeysWithValues: listed.compactMap { style in
+                    strokeMeters[style].map { (style.rawValue, $0) }
+                })
+            }
         }
         self.splits = splits
         self.isOpenWater = isOpenWater
@@ -83,6 +96,8 @@ final class SwimWorkout {
         self.activeEnergyKcal = activeEnergyKcal
         self.waterTemperatureCelsius = waterTemperatureCelsius
         self.airTemperatureCelsius = airTemperatureCelsius
+        self.humidityPercent = humidityPercent
+        self.airQualityIndex = airQualityIndex
         self.notes = notes
         self.sourceRaw = source.rawValue
         self.healthKitUUID = healthKitUUID
@@ -105,7 +120,31 @@ final class SwimWorkout {
         set {
             let listed = SwimStroke.pickerCases.filter { newValue.contains($0) }
             strokesRaw = listed.map(\.rawValue)
+            // 取消选中的泳姿不再保留米数
+            let kept = Set(listed.map(\.rawValue))
+            strokeMetersRaw = listed.count > 1 ? strokeMetersRaw.filter { kept.contains($0.key) } : [:]
             if let first = listed.first { strokeRaw = first.rawValue }
+        }
+    }
+
+    /// 多泳姿时每种泳姿的米数；单泳姿、旧数据或未填写为空
+    var strokeMeters: [SwimStroke: Int] {
+        get {
+            let list = strokes
+            guard list.count > 1 else { return [:] }
+            return Dictionary(uniqueKeysWithValues: list.compactMap { style in
+                strokeMetersRaw[style.rawValue].map { (style, $0) }
+            })
+        }
+        set {
+            let list = strokes
+            guard list.count > 1 else {
+                strokeMetersRaw = [:]
+                return
+            }
+            strokeMetersRaw = Dictionary(uniqueKeysWithValues: list.compactMap { style in
+                newValue[style].map { (style.rawValue, $0) }
+            })
         }
     }
 

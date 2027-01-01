@@ -122,10 +122,7 @@ struct RecordsView: View {
         VStack(spacing: 0) {
             ForEach(Array(PersonalBestCalculator.distances.enumerated()), id: \.element) { index, distance in
                 if index > 0 {
-                    Rectangle()
-                        .fill(Theme.hairline)
-                        .frame(height: 0.5)
-                        .padding(.horizontal, 16)
+                    Hairline(inset: 16)
                 }
                 // 离屏渲染没有 NavigationStack，NavigationLink 会把内容画成禁用的发暗态
                 if forShare {

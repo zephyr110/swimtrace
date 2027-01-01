@@ -1,7 +1,6 @@
 import SwiftUI
 import SwiftData
 
-/// 新增 / 编辑训练的表单
 struct WorkoutFormView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -11,12 +10,16 @@ struct WorkoutFormView: View {
     @State private var date: Date
     @State private var distanceText: String
     @State private var strokes: Set<SwimStroke>
+    /// 多泳姿时每种泳姿的米数输入（泳姿 → 文本）
+    @State private var strokeMeterTexts: [SwimStroke: String]
     @State private var isOpenWater: Bool
     /// 25 / 50 / 0（自定义）
     @State private var poolChoice: Int
     @State private var customPoolText: String
     @State private var useSplits: Bool
     @State private var splitTexts: [String]
+    /// 分段长度：100 / 50 / 25 米
+    @State private var splitGranularity: Int
     @State private var minutesText: String
     @State private var secondsText: String
     @State private var strokesText: String
@@ -38,6 +41,9 @@ struct WorkoutFormView: View {
             _date = State(initialValue: workout.date)
             _distanceText = State(initialValue: "\(workout.distanceMeters)")
             _strokes = State(initialValue: Set(workout.strokes))
+            _strokeMeterTexts = State(initialValue: Dictionary(
+                uniqueKeysWithValues: workout.strokeMeters.map { ($0.key, "\($0.value)") }
+            ))
             _isOpenWater = State(initialValue: workout.isOpenWater)
             if workout.isOpenWater || workout.poolLengthMeters == 25 || workout.poolLengthMeters == 50 {
                 _poolChoice = State(initialValue: workout.isOpenWater ? 50 : workout.poolLengthMeters)
@@ -48,6 +54,7 @@ struct WorkoutFormView: View {
             }
             _useSplits = State(initialValue: !workout.splits.isEmpty)
             _splitTexts = State(initialValue: workout.splits.map(Self.trimmedText))
+            _splitGranularity = State(initialValue: SplitGranularity.nativeLength(of: workout.splits) ?? 50)
             let total = Int(workout.durationSeconds.rounded())
             _minutesText = State(initialValue: "\(total / 60)")
             _secondsText = State(initialValue: "\(total % 60)")
@@ -62,11 +69,13 @@ struct WorkoutFormView: View {
             _date = State(initialValue: defaultDate)
             _distanceText = State(initialValue: "")
             _strokes = State(initialValue: [.freestyle])
+            _strokeMeterTexts = State(initialValue: [:])
             _isOpenWater = State(initialValue: false)
             _poolChoice = State(initialValue: 25)
             _customPoolText = State(initialValue: "")
             _useSplits = State(initialValue: true)
             _splitTexts = State(initialValue: [])
+            _splitGranularity = State(initialValue: 50)
             _minutesText = State(initialValue: "")
             _secondsText = State(initialValue: "")
             _strokesText = State(initialValue: "")
@@ -83,14 +92,23 @@ struct WorkoutFormView: View {
         Int(distanceText.trimmingCharacters(in: .whitespaces))
     }
 
-    /// 距离是 50 的整数倍时，应有的分段数
+    /// 距离是所选分段长度的整数倍时，应有的分段数
     private var validSplitCount: Int? {
-        guard let d = distanceValue, d > 0, d % 50 == 0 else { return nil }
-        return d / 50
+        guard let d = distanceValue, d > 0, d % splitGranularity == 0 else { return nil }
+        return d / splitGranularity
     }
 
     private var splitsTotal: Double {
         splitTexts.compactMap(Self.parseSeconds).reduce(0, +)
+    }
+
+    /// 表单里选中的泳姿，按选择器的固定顺序
+    private var orderedStrokes: [SwimStroke] {
+        SwimStroke.pickerCases.filter { strokes.contains($0) }
+    }
+
+    private var strokeMeterSum: Int {
+        orderedStrokes.reduce(0) { $0 + (Self.positiveInt(strokeMeterTexts[$1] ?? "") ?? 0) }
     }
 
     var body: some View {
@@ -122,11 +140,21 @@ struct WorkoutFormView: View {
             } message: {
                 Text(errorMessage)
             }
-            .onChange(of: distanceText) { _, _ in
+            .onChange(of: distanceText) { oldText, newText in
                 if useSplits { resizeSplits() }
+                syncStrokeMeters(from: Self.positiveInt(oldText), to: Self.positiveInt(newText))
+            }
+            .onAppear {
+                // 旧的多泳姿记录没有分泳姿米数：按总距离均分垫上
+                if orderedStrokes.count > 1, strokeMeterSum == 0 {
+                    splitStrokeMetersEvenly()
+                }
             }
             .onChange(of: useSplits) { _, newValue in
                 if newValue { resizeSplits() }
+            }
+            .onChange(of: splitGranularity) { oldUnit, newUnit in
+                if useSplits { changeGranularity(from: oldUnit, to: newUnit) }
             }
             .onChange(of: isOpenWater) { _, open in
                 if open { useSplits = false }
@@ -187,6 +215,9 @@ struct WorkoutFormView: View {
                         }
                     }
                     .animation(.snappy(duration: 0.2), value: strokes)
+                    if orderedStrokes.count > 1 {
+                        strokeMeterEditor
+                    }
                 }
                 Picker("水域", selection: $isOpenWater) {
                     Text("泳池").tag(false)
@@ -229,10 +260,24 @@ struct WorkoutFormView: View {
         Section("计时") {
             Group {
                 if !isOpenWater {
-                    Toggle("按每 50 米分段录入", isOn: $useSplits)
+                    Toggle("按每 \(splitGranularity) 米分段录入", isOn: $useSplits)
                         .tint(Theme.accent)
+                    if useSplits {
+                        HStack {
+                            Text("分段长度")
+                            Spacer()
+                            Picker("分段长度", selection: $splitGranularity) {
+                                ForEach(SplitGranularity.all, id: \.self) { unit in
+                                    Text("\(unit) 米").tag(unit)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 200)
+                            .accessibilityIdentifier("splitGranularityPicker")
+                        }
+                    }
                     if useSplits, validSplitCount == nil, let distance = distanceValue, distance > 0 {
-                        Text("分段录入要求距离为 50 米的整数倍，当前距离将按总用时保存。")
+                        Text("分段录入要求距离为 \(splitGranularity) 米的整数倍，当前距离将按总用时保存。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -263,7 +308,7 @@ struct WorkoutFormView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             if let seconds = Self.parseSeconds(splitTexts[index]) {
-                                Text("\(SwimFormat.pace(seconds * 2))/100米")
+                                Text("\(SwimFormat.pace(seconds * 100 / Double(splitGranularity)))/100米")
                                     .font(.caption)
                                     .monospacedDigit()
                                     .foregroundStyle(.secondary)
@@ -367,6 +412,7 @@ struct WorkoutFormView: View {
             } else {
                 strokes.insert(style)
             }
+            splitStrokeMetersEvenly()
         } label: {
             Text(style.displayName)
                 .font(.subheadline.weight(.semibold))
@@ -382,7 +428,73 @@ struct WorkoutFormView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    /// 多泳姿时逐种填米数：名字前带泳姿色圆点（同详情页胶囊），合计需等于总距离
+    private var strokeMeterEditor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("每种泳姿米数")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(orderedStrokes) { style in
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Theme.strokeColor(style))
+                        .frame(width: 8, height: 8)
+                    Text(style.displayName)
+                        .font(.subheadline)
+                    Spacer(minLength: 8)
+                    TextField("0", text: meterBinding(style))
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                        .frame(width: 90)
+                    Text("米")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if let total = distanceValue {
+                let sum = strokeMeterSum
+                HStack {
+                    Spacer(minLength: 0)
+                    Text(sum == total
+                         ? "合计 \(SwimFormat.meters(sum)) 米"
+                         : "合计 \(SwimFormat.meters(sum)) / \(SwimFormat.meters(total)) 米")
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(sum == total ? Color.secondary : Color.orange)
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func meterBinding(_ style: SwimStroke) -> Binding<String> {
+        Binding(
+            get: { strokeMeterTexts[style] ?? "" },
+            set: { strokeMeterTexts[style] = $0 }
+        )
+    }
+
     // MARK: - 逻辑
+
+    /// 多泳姿的米数按总距离均分（余数给排在前面的泳姿）
+    private func splitStrokeMetersEvenly() {
+        let list = orderedStrokes
+        guard list.count > 1, let total = distanceValue, total > 0 else { return }
+        let base = total / list.count
+        let remainder = total % list.count
+        for (index, style) in list.enumerated() {
+            strokeMeterTexts[style] = "\(base + (index < remainder ? 1 : 0))"
+        }
+    }
+
+    /// 总距离改动时米数原本与旧距离是对齐的（均分状态）就跟着重分；手动改过的不动，保存时校验
+    private func syncStrokeMeters(from oldTotal: Int?, to newTotal: Int?) {
+        guard orderedStrokes.count > 1, let newTotal, newTotal > 0 else { return }
+        let sum = strokeMeterSum
+        guard sum == 0 || sum == oldTotal || oldTotal == nil else { return }
+        splitStrokeMetersEvenly()
+    }
 
     private func resizeSplits() {
         guard let count = validSplitCount else { return }
@@ -391,6 +503,45 @@ struct WorkoutFormView: View {
         } else if splitTexts.count > count {
             splitTexts = Array(splitTexts.prefix(count))
         }
+    }
+
+    /// 切换分段长度：已填的用时按新粒度合并或均分（有无效输入时只调整行数）
+    private func changeGranularity(from oldUnit: Int, to newUnit: Int) {
+        let parsed = splitTexts.map(Self.parseSeconds)
+        if !splitTexts.isEmpty, parsed.allSatisfy({ $0 != nil }) {
+            let current = parsed.map { SwimSplit(distanceMeters: oldUnit, seconds: $0 ?? 0) }
+            if let blocks = SplitGranularity.aggregated(current, to: newUnit) {
+                splitTexts = blocks.map { Self.trimmedText($0) }
+            } else if newUnit < oldUnit, oldUnit % newUnit == 0 {
+                // 更细的粒度拆不开原值，按段长均分
+                let ratio = oldUnit / newUnit
+                splitTexts = current.flatMap { split in
+                    Array(repeating: Self.trimmedText(SwimSplit(distanceMeters: newUnit, seconds: split.seconds / Double(ratio))), count: ratio)
+                }
+            }
+        }
+        resizeSplits()
+    }
+
+    /// 编辑既有训练时把原来的段前休息与收尾休息带到保存结果上（粒度相同按下标对齐，变了先折算）
+    private func restoredRestSeconds(for splits: inout [SwimSplit]) -> Double {
+        guard let original = editing?.splits, !original.isEmpty else { return 0 }
+        let template: [SwimSplit]?
+        if original.allSatisfy({ $0.distanceMeters == splitGranularity }) {
+            template = original
+        } else {
+            template = SplitGranularity.aggregated(original, to: splitGranularity)
+        }
+        guard let template, template.count == splits.count else { return 0 }
+        var rest = 0.0
+        for index in splits.indices {
+            splits[index].restSecondsBefore = template[index].restSecondsBefore
+            rest += template[index].restSecondsBefore ?? 0
+        }
+        let swim = original.reduce(0) { $0 + $1.seconds }
+        let rests = original.reduce(0) { $0 + ($1.restSecondsBefore ?? 0) }
+        let tail = (editing?.durationSeconds ?? 0) - swim - rests
+        return rest + (tail >= SplitGranularity.restThresholdSeconds ? tail : 0)
     }
 
     private func save() {
@@ -404,10 +555,27 @@ struct WorkoutFormView: View {
             return
         }
 
+        // 多泳姿要逐种填米数，合计等于总距离
+        var strokeMeters: [SwimStroke: Int] = [:]
+        if strokeList.count > 1 {
+            for style in strokeList {
+                guard let meters = Self.positiveInt(strokeMeterTexts[style] ?? "") else {
+                    fail("请为每种泳姿填写米数。")
+                    return
+                }
+                strokeMeters[style] = meters
+            }
+            let sum = strokeMeters.values.reduce(0, +)
+            guard sum == distance else {
+                fail("各泳姿米数合计 \(sum) 米，需与总距离 \(distance) 米一致。")
+                return
+            }
+        }
+
         var splits: [SwimSplit] = []
         var duration: Double = 0
 
-        // 距离不是 50 的整数倍时按总用时保存，与计时区显示的输入框一致
+        // 距离不是所选分段长度的整数倍时按总用时保存，与计时区显示的输入框一致
         if useSplits && !isOpenWater, let count = validSplitCount {
             if splitTexts.count != count { resizeSplits() }
             for (index, text) in splitTexts.enumerated() {
@@ -415,9 +583,10 @@ struct WorkoutFormView: View {
                     fail("第 \(index + 1) 段用时无效，请填写大于 0 的秒数。")
                     return
                 }
-                splits.append(SwimSplit(distanceMeters: 50, seconds: seconds))
+                splits.append(SwimSplit(distanceMeters: splitGranularity, seconds: seconds))
                 duration += seconds
             }
+            duration += restoredRestSeconds(for: &splits)
         } else {
             let minutes = Double(minutesText.trimmingCharacters(in: .whitespaces)) ?? -1
             let seconds = Self.parseSeconds(secondsText) ?? 0
@@ -467,11 +636,13 @@ struct WorkoutFormView: View {
         let airTemperature = isOpenWater ? airParsed.value : nil
 
         if let editing {
+            let wasOpenWater = editing.isOpenWater
             editing.date = date
             editing.distanceMeters = distance
             editing.durationSeconds = duration
             editing.poolLengthMeters = resolvedPoolLength
             editing.strokes = strokeList
+            editing.strokeMeters = strokeMeters
             editing.splits = splits
             editing.isOpenWater = isOpenWater
             editing.poolVenue = isOpenWater ? nil : venue
@@ -479,7 +650,12 @@ struct WorkoutFormView: View {
             editing.averageHeartRate = metricValues[1]
             editing.activeEnergyKcal = metricValues[2]
             editing.waterTemperatureCelsius = waterParsed.value
-            editing.airTemperatureCelsius = airTemperature
+            // 泳池训练的气温来自天气补全，编辑时别清掉；公开水域改成泳池才清
+            if isOpenWater {
+                editing.airTemperatureCelsius = airParsed.value
+            } else if wasOpenWater {
+                editing.airTemperatureCelsius = nil
+            }
             // 改为泳池记录时清掉旧轨迹；保持公开水域则保留 GPS 轨迹
             if !isOpenWater { editing.route = [] }
             editing.notes = cleanedNotes
@@ -491,6 +667,7 @@ struct WorkoutFormView: View {
                 poolLengthMeters: resolvedPoolLength,
                 stroke: strokeList[0],
                 strokes: strokeList,
+                strokeMeters: strokeMeters,
                 splits: splits,
                 isOpenWater: isOpenWater,
                 poolVenue: isOpenWater ? nil : venue,
@@ -547,6 +724,11 @@ struct WorkoutFormView: View {
     private static func parseSeconds(_ text: String) -> Double? {
         let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
         guard let value = Double(cleaned), value > 0 else { return nil }
+        return value
+    }
+
+    private static func positiveInt(_ text: String) -> Int? {
+        guard let value = Int(text.trimmingCharacters(in: .whitespaces)), value > 0 else { return nil }
         return value
     }
 }

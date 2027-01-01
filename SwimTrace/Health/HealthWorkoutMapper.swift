@@ -20,25 +20,34 @@ enum HealthWorkoutMapper {
         raw == 2  // HKWorkoutSwimmingLocationType.openWater
     }
 
-    /// 把“每趟时长”换算成每 50 米分段。
-    /// - 25 米池：每 2 趟合一段；100 米池：每趟拆 2 段
-    /// - 50 米池：1 趟 1 段
+    /// 把每趟换算成分段：
+    /// - 趟长就是 25 / 50 / 100 米：一趟一段，保留原生粒度，相邻趟的空档记为段前休息
+    /// - 其他趟长退回 50 米口径：趟短于 50 米就整趟合并，长于 50 米就一趟拆多段
     /// - 除不尽或距离不足 50 米返回空
-    static func splits(fromLapDurations durations: [Double], totalDistance: Int) -> [SwimSplit] {
-        guard !durations.isEmpty, totalDistance >= 50 else { return [] }
-        let lapLength = Double(totalDistance) / Double(durations.count)
+    static func splits(fromLaps laps: [LapInterval], totalDistance: Int) -> [SwimSplit] {
+        guard !laps.isEmpty, totalDistance >= 50 else { return [] }
+        let lapLength = Double(totalDistance) / Double(laps.count)
         guard lapLength > 0 else { return [] }
+
+        if let native = [25, 50, 100].first(where: { abs(lapLength - Double($0)) < 0.01 }) {
+            return laps.enumerated().map { index, lap in
+                SwimSplit(distanceMeters: native, seconds: lap.duration, restSecondsBefore: rest(before: lap, after: index > 0 ? laps[index - 1] : nil))
+            }
+        }
 
         let lapsPerSplit = 50.0 / lapLength
         if lapsPerSplit >= 1 {
             let whole = Int(lapsPerSplit.rounded())
-            guard abs(lapsPerSplit - Double(whole)) < 0.01, whole >= 1 else { return [] }
-            guard durations.count % whole == 0 else { return [] }
+            guard abs(lapsPerSplit - Double(whole)) < 0.01, whole >= 1, laps.count % whole == 0 else { return [] }
             var splits: [SwimSplit] = []
             var i = 0
-            while i < durations.count {
-                let seconds = durations[i..<(i + whole)].reduce(0, +)
-                splits.append(SwimSplit(distanceMeters: 50, seconds: seconds))
+            while i < laps.count {
+                let group = laps[i..<(i + whole)]
+                splits.append(SwimSplit(
+                    distanceMeters: 50,
+                    seconds: group.reduce(0) { $0 + $1.duration },
+                    restSecondsBefore: rest(before: group.first!, after: i > 0 ? laps[i - 1] : nil)
+                ))
                 i += whole
             }
             return splits
@@ -46,10 +55,27 @@ enum HealthWorkoutMapper {
             let splitsPerLap = lapLength / 50.0
             let whole = Int(splitsPerLap.rounded())
             guard abs(splitsPerLap - Double(whole)) < 0.01, whole >= 1 else { return [] }
-            return durations.flatMap { duration in
-                Array(repeating: SwimSplit(distanceMeters: 50, seconds: duration / Double(whole)), count: whole)
+            var splits: [SwimSplit] = []
+            for (index, lap) in laps.enumerated() {
+                let restBefore = rest(before: lap, after: index > 0 ? laps[index - 1] : nil)
+                for piece in 0..<whole {
+                    splits.append(SwimSplit(
+                        distanceMeters: 50,
+                        seconds: lap.duration / Double(whole),
+                        restSecondsBefore: piece == 0 ? restBefore : nil
+                    ))
+                }
             }
+            return splits
         }
+    }
+
+    /// 上一趟结束到这一趟开始的空档（≥ 0.5 秒才算休息，贴边的转身不计）
+    private static func rest(before lap: LapInterval, after previous: LapInterval?) -> Double? {
+        guard let previous else { return nil }
+        let gap = lap.start.timeIntervalSince(previous.end)
+        guard gap >= 0.5 else { return nil }
+        return (gap * 10).rounded() / 10
     }
 
     /// HKWorkout 关联统计值（划水总数 / 心率均值 / 动态千卡总量 / 水温均值）→ 进阶指标；缺失或越界返回 nil
@@ -116,6 +142,13 @@ enum HealthWorkoutMapper {
         guard let value, value.isFinite, (-2...45).contains(value) else { return nil }
         return (value * 10).rounded() / 10
     }
+}
+
+/// Apple 健康的一趟（lap）：起止时刻，相邻两趟之间的空档是池边休息
+struct LapInterval: Equatable {
+    var start: Date
+    var end: Date
+    var duration: Double { end.timeIntervalSince(start) }
 }
 
 /// Apple 健康的水温样本（摄入时已换算成 °C）

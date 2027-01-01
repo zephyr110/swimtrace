@@ -1,10 +1,11 @@
 import SwiftUI
 import Charts
 
-/// 每 50 米分段柱状图：纵轴倒置（越快越靠上），柱子从最慢边界往上长，最快一段高亮。
+/// 分段柱状图（按所选粒度）：纵轴倒置（越快越靠上），柱子从最慢边界往上长，最快一段高亮。
 /// 每段是独立的一次计时，用柱状而不是连线，免得平滑曲线在段与段之间凭空补出数据。
 struct SplitsBarChart: View {
     let splits: [SwimSplit]
+    var granularity: Int = 50
     var accent: Color = Theme.accent
 
     private struct Bar: Identifiable {
@@ -14,16 +15,15 @@ struct SplitsBarChart: View {
     }
 
     private var bars: [Bar] {
-        splits.enumerated().map { Bar(index: $0.offset + 1, seconds: $0.element.seconds) }
+        splits.enumerated().map { Bar(index: $0.offset + 1, seconds: $0.element.normalizedSeconds(per: granularity)) }
     }
 
     private var fastestIndex: Int? {
-        guard !splits.isEmpty else { return nil }
-        return splits.indices.min { splits[$0].seconds < splits[$1].seconds }
+        SplitGranularity.fastestIndex(splits, per: granularity)
     }
 
     var body: some View {
-        let values = splits.map(\.seconds)
+        let values = bars.map(\.seconds)
         let lo = values.min() ?? 0
         let hi = values.max() ?? 0
         let span = hi - lo
@@ -87,7 +87,8 @@ struct SplitsBarChart: View {
     }
 
     private var accessibilityText: String {
-        guard let fastestIndex else { return "每 50 米分段柱状图" }
-        return "每 50 米分段柱状图，共 \(splits.count) 段，最快第 \(fastestIndex + 1) 段 \(SwimFormat.pace(splits[fastestIndex].seconds))"
+        guard let fastestIndex else { return "每 \(granularity) 米分段柱状图" }
+        let pace = splits[fastestIndex].normalizedSeconds(per: granularity)
+        return "每 \(granularity) 米分段柱状图，共 \(splits.count) 段，最快第 \(fastestIndex + 1) 段 \(SwimFormat.pace(pace))"
     }
 }

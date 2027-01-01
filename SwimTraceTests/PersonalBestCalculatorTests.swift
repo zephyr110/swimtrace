@@ -33,6 +33,15 @@ final class PersonalBestCalculatorTests: XCTestCase {
         XCTAssertNil(PersonalBestCalculator.bestEffort(for: 50, in: workout))
     }
 
+    func test100mNativeSplitsHaveNo50mBest() {
+        // 原生 100 米分段凑不出 50 米窗口，不能把 100 米用时当成 50 米成绩
+        let workout = snap(distance: 400, splits: [61, 60, 62, 63].map { SwimSplit(distanceMeters: 100, seconds: $0) })
+        XCTAssertNil(PersonalBestCalculator.bestEffort(for: 50, in: workout))
+        XCTAssertEqual(PersonalBestCalculator.bestEffort(for: 100, in: workout), 60)
+        XCTAssertEqual(PersonalBestCalculator.bestEffort(for: 200, in: workout), 121)
+        XCTAssertEqual(PersonalBestCalculator.bestEffort(for: 400, in: workout), 246)
+    }
+
     func testPersonalBestsAcrossWorkouts() {
         // a：200 米分段 4×25 秒；b：200 米无分段 90 秒
         let a = snap(distance: 200, splits: splits([25, 25, 25, 25]))

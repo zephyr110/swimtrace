@@ -41,6 +41,25 @@ final class PaceCalculatorTests: XCTestCase {
         XCTAssertNil(PaceCalculator.avgPacePer50(snap(distance: 0, duration: 0)))
     }
 
+    func test25mSplitsNormalizeToPer50AndPer100() {
+        let splits = [16.0, 16, 16, 15].map { SwimSplit(distanceMeters: 25, seconds: $0) }
+        let workout = WorkoutSnapshot(id: UUID(), date: Date(), distanceMeters: 100, durationSeconds: 63, splits: splits)
+        XCTAssertEqual(PaceCalculator.avgPacePer50(workout)!, 31.5, accuracy: 0.0001)
+        XCTAssertEqual(PaceCalculator.avgPacePer100(workout)!, 63, accuracy: 0.0001)
+    }
+
+    func test100mNativeSingleSplit() {
+        let workout = WorkoutSnapshot(
+            id: UUID(),
+            date: Date(),
+            distanceMeters: 100,
+            durationSeconds: 64,
+            splits: [SwimSplit(distanceMeters: 100, seconds: 64)]
+        )
+        XCTAssertEqual(PaceCalculator.avgPacePer100(workout)!, 64, accuracy: 0.0001)
+        XCTAssertEqual(PaceCalculator.avgPacePer50(workout)!, 32, accuracy: 0.0001)
+    }
+
     func testSwimFormat() {
         XCTAssertEqual(SwimFormat.pace(65), "1:05")
         XCTAssertEqual(SwimFormat.pace(59.6), "1:00")

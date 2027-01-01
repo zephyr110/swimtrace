@@ -68,7 +68,6 @@ struct AchievementBadge: Identifiable, Hashable {
     var metal: BadgeMetal? = nil
 }
 
-/// 徽章在某份训练数据下的状态
 struct BadgeStatus: Identifiable {
     let badge: AchievementBadge
     let earnedDate: Date?
@@ -88,7 +87,6 @@ struct BadgeSection: Identifiable {
     var id: BadgeCategory { category }
 }
 
-/// 根据训练快照计算每枚徽章的获得日期与进度
 enum AchievementCalculator {
     /// 月度挑战目标：当月累计里程
     static let monthlyTargetMeters = 10_000

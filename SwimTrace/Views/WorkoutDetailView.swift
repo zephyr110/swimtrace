@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 import Charts
 import UIKit
+import CoreLocation
 
 struct WorkoutDetailView: View {
     let workout: SwimWorkout
@@ -14,6 +15,11 @@ struct WorkoutDetailView: View {
     @State private var sharePayload: SharePosterPayload?
     @State private var didAutoShare = false
     @State private var selectedHeartRateDate: Date?
+    @State private var showHeartRateSheet = false
+    @State private var cityName: String?
+    /// 分段卡 / 自动组合卡各自选中的粒度，nil 表示跟随记录时的粒度
+    @State private var splitUnit: Int?
+    @State private var setUnit: Int?
 
     private var snapshot: WorkoutSnapshot { workout.snapshot }
 
@@ -28,16 +34,32 @@ struct WorkoutDetailView: View {
     private static let deleteIcon: UIImage = UIImage(systemName: "trash")!
         .withTintColor(.systemRed, renderingMode: .alwaysOriginal)
 
+    /// 展示粒度：选过且可用就用，否则沿用记录时的粒度（无分段时 50）
+    private var splitsGranularity: Int {
+        if let splitUnit, SplitGranularity.isAvailable(workout.splits, for: splitUnit) { return splitUnit }
+        return SplitGranularity.defaultGranularity(for: workout.splits)
+    }
+
+    private var setsGranularity: Int {
+        if let setUnit, SplitGranularity.isAvailable(workout.splits, for: setUnit) { return setUnit }
+        return SplitGranularity.defaultGranularity(for: workout.splits)
+    }
+
+    /// 按展示粒度合并后的分段（休息处不跨段合并）
+    private var displayedSplits: [SwimSplit] {
+        SplitGranularity.aggregated(workout.splits, to: splitsGranularity) ?? workout.splits
+    }
+
+    private var sets: [SwimSet] {
+        SwimSetCalculator.sets(from: workout.splits, durationSeconds: workout.durationSeconds)
+    }
+
     private var fastestIndex: Int? {
-        let splits = workout.splits
-        guard !splits.isEmpty else { return nil }
-        return splits.indices.min(by: { splits[$0].seconds < splits[$1].seconds })
+        SplitGranularity.fastestIndex(displayedSplits, per: splitsGranularity)
     }
 
     private var averageSplitSeconds: Double? {
-        let splits = workout.splits
-        guard !splits.isEmpty else { return nil }
-        return splits.reduce(0) { $0 + $1.seconds } / Double(splits.count)
+        SplitGranularity.averageSeconds(workout.splits, per: splitsGranularity)
     }
 
     /// 这次训练刷新了哪些距离的个人最速
@@ -68,18 +90,24 @@ struct WorkoutDetailView: View {
                     splitsSection
                         .padding(.horizontal, 16)
                 }
+                if sets.count >= 2 {
+                    setsSection
+                        .padding(.horizontal, 16)
+                }
                 if !workout.heartRateSamples.isEmpty {
                     heartRateSection
                         .padding(.horizontal, 16)
                 }
                 if workout.isOpenWater, !workout.route.isEmpty {
-                    RouteMapView(workout: workout)
-                        .cardStyle()
-                        .padding(.horizontal, 16)
+                    mapSection("地图") {
+                        RouteMapView(workout: workout)
+                            .cardStyle()
+                    }
                 }
                 if !workout.isOpenWater, let venue = workout.poolVenue {
-                    PoolVenueCard(venue: venue)
-                        .padding(.horizontal, 16)
+                    mapSection("地图") {
+                        PoolVenueCard(venue: venue, weather: WorkoutWeather(workout: workout))
+                    }
                 }
                 if !workout.notes.isEmpty {
                     notesSection
@@ -123,6 +151,9 @@ struct WorkoutDetailView: View {
         .sheet(isPresented: $showEdit) {
             WorkoutFormView(workout: workout)
         }
+        .sheet(isPresented: $showHeartRateSheet) {
+            HeartRateDetailSheet(workout: workout)
+        }
         .sheet(item: $sharePayload) { payload in
             SharePreviewSheet(image: payload.image)
         }
@@ -140,6 +171,53 @@ struct WorkoutDetailView: View {
                 openSharePreview()
             }
         }
+        .task(id: workout.id) {
+            cityName = await resolveCityName()
+        }
+        .task(id: workout.id) {
+            await backfillWeather()
+        }
+    }
+
+    /// 天气缺项（泳池训练、旧数据）按位置与训练中点时刻补拉一次，写回后下次直接读
+    private func backfillWeather() async {
+        guard workout.airTemperatureCelsius == nil || workout.humidityPercent == nil || workout.airQualityIndex == nil else { return }
+        let spot: WeatherClient.Spot?
+        if workout.isOpenWater, !workout.route.isEmpty {
+            spot = WeatherClient.spot(route: workout.route, startedAt: workout.date, durationSeconds: workout.durationSeconds)
+        } else if !workout.isOpenWater, let venue = workout.poolVenue {
+            spot = WeatherClient.spot(venue: venue, startedAt: workout.date, durationSeconds: workout.durationSeconds)
+        } else {
+            spot = nil
+        }
+        guard let spot else { return }
+        let snapshot = await WeatherClient.fetch(spot)
+        guard WeatherClient.apply(snapshot, to: workout) else { return }
+        try? context.save()
+    }
+
+    /// 头部城市名：泳池训练先看游泳馆地址，公开水域或地址里没有城市时按坐标反查（轨迹取中点）
+    private func resolveCityName() async -> String? {
+        if !workout.isOpenWater, let venue = workout.poolVenue {
+            if let city = CityResolver.city(fromAddress: venue.address) { return city }
+            return await CityResolver.city(at: venue.coordinate)
+        }
+        if workout.isOpenWater, !workout.route.isEmpty {
+            let mid = workout.route[workout.route.count / 2]
+            return await CityResolver.city(at: CLLocationCoordinate2D(latitude: mid.latitude, longitude: mid.longitude))
+        }
+        return nil
+    }
+
+    /// 地图小节：卡外标题 + 地图卡（标题样式同分段 / 心率 / 备注）
+    private func mapSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, 4)
+            content()
+        }
+        .padding(.horizontal, 16)
     }
 
     /// 渲染全屏海报并弹出预览
@@ -161,6 +239,15 @@ struct WorkoutDetailView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
+                        if let cityName {
+                            HStack(spacing: 3) {
+                                Image(systemName: "location.fill")
+                                    .font(.caption2.weight(.semibold))
+                                Text(cityName)
+                                    .font(.subheadline)
+                            }
+                            .foregroundStyle(.secondary)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -179,18 +266,27 @@ struct WorkoutDetailView: View {
         .padding(.top, 4)
     }
 
-    /// 多泳姿：每个泳姿一枚按泳姿着色的胶囊，放不下自动换行
+    /// 多泳姿：每个泳姿一枚按泳姿着色的胶囊（带该泳姿米数），放不下自动换行
     private var strokeTagRow: some View {
-        FlowLayout(spacing: 6, lineSpacing: 6) {
+        let meters = workout.strokeMeters
+        return FlowLayout(spacing: 6, lineSpacing: 6) {
             ForEach(workout.strokes) { stroke in
                 let color = Theme.strokeColor(stroke)
-                Text(stroke.displayName)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(color)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(color.opacity(0.14), in: Capsule())
-                    .overlay(Capsule().strokeBorder(color.opacity(0.22), lineWidth: 0.5))
+                HStack(spacing: 4) {
+                    Text(stroke.displayName)
+                    if let value = meters[stroke] {
+                        Text("\(SwimFormat.meters(value)) 米")
+                            .fontWeight(.medium)
+                            .monospacedDigit()
+                            .opacity(0.75)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(color)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(color.opacity(0.14), in: Capsule())
+                .overlay(Capsule().strokeBorder(color.opacity(0.22), lineWidth: 0.5))
             }
         }
         .padding(.horizontal, 4)
@@ -374,10 +470,10 @@ struct WorkoutDetailView: View {
     private var splitsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("每 50 米分段")
+                Text("每 \(splitsGranularity) 米分段")
                     .font(.title3.weight(.bold))
                 Spacer()
-                if let average = averageSplitSeconds, workout.splits.count > 1 {
+                if let average = averageSplitSeconds, displayedSplits.count > 1 {
                     Text("平均 \(SwimFormat.pace(average))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -398,19 +494,24 @@ struct WorkoutDetailView: View {
 
     /// 分段表：图在上、表在下；列头小灰字，索引灰、累计距离蓝、配速青，行间细线内缩 16
     private var splitsCard: some View {
-        let splits = workout.splits
+        let splits = displayedSplits
         let showDelta = splits.count > 1
         return VStack(spacing: 0) {
+            GranularitySegmentedPicker(
+                selection: Binding(get: { splitsGranularity }, set: { splitUnit = $0 }),
+                isAvailable: { SplitGranularity.isAvailable(workout.splits, for: $0) }
+            )
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+            Hairline(inset: 16)
             if showDelta {
-                SplitsBarChart(splits: splits)
+                SplitsBarChart(splits: splits, granularity: splitsGranularity)
                     .frame(height: 150)
                     .padding(.horizontal, 12)
                     .padding(.top, 14)
                     .padding(.bottom, 8)
-                Rectangle()
-                    .fill(Theme.hairline)
-                    .frame(height: 0.5)
-                    .padding(.horizontal, 16)
+                Hairline(inset: 16)
             }
             HStack(spacing: 0) {
                 Color.clear.frame(width: 30, height: 1)
@@ -427,13 +528,11 @@ struct WorkoutDetailView: View {
 
             ForEach(Array(splitRows.enumerated()), id: \.offset) { index, row in
                 if index > 0 {
-                    Rectangle()
-                        .fill(Theme.hairline)
-                        .frame(height: 0.5)
-                        .padding(.horizontal, 16)
+                    Hairline(inset: 16)
                 }
                 let isFastest = index == fastestIndex
-                let delta = averageSplitSeconds.map { row.split.seconds - $0 }
+                let pace = row.split.normalizedSeconds(per: splitsGranularity)
+                let delta = averageSplitSeconds.map { pace - $0 }
                 HStack(spacing: 0) {
                     Text("\(index + 1)")
                         .foregroundStyle(.secondary)
@@ -441,7 +540,7 @@ struct WorkoutDetailView: View {
                     Text("\(SwimFormat.meters(row.distance)) 米")
                         .foregroundStyle(Theme.metricDistance)
                         .frame(width: 104, alignment: .leading)
-                    Text(SwimFormat.pace(row.split.seconds))
+                    Text(SwimFormat.pace(pace))
                         .fontWeight(isFastest ? .semibold : .regular)
                         .foregroundStyle(Theme.metricPace)
                         .frame(width: 104, alignment: .leading)
@@ -465,7 +564,7 @@ struct WorkoutDetailView: View {
     /// 每段的累计距离（健身 App 的 Distance 列显示累计值：50 米、100 米…）
     private var splitRows: [(distance: Int, split: SwimSplit)] {
         var total = 0
-        return workout.splits.map { split in
+        return displayedSplits.map { split in
             total += split.distanceMeters
             return (total, split)
         }
@@ -477,21 +576,110 @@ struct WorkoutDetailView: View {
         return String(format: "%+.1f", delta)
     }
 
-    /// 心率曲线：标题在卡外，对齐分段标题
-    private var heartRateSection: some View {
+    /// 自动组合：按长休息切出的组，每组带分段 chips，可切换 100 / 50 / 25 米
+    private var setsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("心率")
+                Text("自动组合")
                     .font(.title3.weight(.bold))
                 Spacer()
-                if let peak = peakHeartRate {
-                    Text("最高 \(peak) 次/分")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.metricHeartRate)
-                        .monospacedDigit()
-                }
+                Text("共 \(sets.count) 组")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
             .padding(.horizontal, 4)
+            setsCard
+        }
+    }
+
+    private var setsCard: some View {
+        VStack(spacing: 0) {
+            GranularitySegmentedPicker(
+                selection: Binding(get: { setsGranularity }, set: { setUnit = $0 }),
+                isAvailable: { SplitGranularity.isAvailable(workout.splits, for: $0) }
+            )
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+            Hairline(inset: 16)
+            HStack(spacing: 0) {
+                Color.clear.frame(width: 30, height: 1)
+                Text("距离").frame(width: 84, alignment: .leading)
+                Text("用时").frame(width: 70, alignment: .leading)
+                Text("配速/\(setsGranularity)米").frame(width: 84, alignment: .leading)
+                Spacer(minLength: 0)
+                Text("休息")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 2)
+
+            ForEach(Array(sets.enumerated()), id: \.element.id) { index, set in
+                if index > 0 {
+                    Hairline(inset: 16)
+                }
+                setRow(set)
+            }
+        }
+        .padding(.bottom, 6)
+        .cardSurface()
+    }
+
+    private func setRow(_ set: SwimSet) -> some View {
+        let pace = set.seconds * Double(setsGranularity) / Double(max(1, set.distanceMeters))
+        let blocks = SplitGranularity.aggregated(set.splits, to: setsGranularity) ?? set.splits
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 0) {
+                Text("\(set.index)")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, alignment: .leading)
+                Text("\(SwimFormat.meters(set.distanceMeters)) 米")
+                    .foregroundStyle(Theme.metricDistance)
+                    .frame(width: 84, alignment: .leading)
+                Text(SwimFormat.pace(set.seconds))
+                    .foregroundStyle(Theme.metricTime)
+                    .frame(width: 70, alignment: .leading)
+                Text(SwimFormat.pace(pace))
+                    .foregroundStyle(Theme.metricPace)
+                    .frame(width: 84, alignment: .leading)
+                Spacer(minLength: 0)
+                if let rest = set.restAfterSeconds {
+                    Text("休息 \(SwimFormat.pace(rest))")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.subheadline)
+            .monospacedDigit()
+            if blocks.count > 1 {
+                FlowLayout(spacing: 5, lineSpacing: 5) {
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                        Text(SwimFormat.pace(block.normalizedSeconds(per: setsGranularity)))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Theme.tertiaryFill, in: Capsule())
+                    }
+                }
+                .padding(.leading, 30)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// 心率曲线：标题在卡外，对齐分段标题；最高心率标在图内峰值点上方
+    private var heartRateSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("心率")
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, 4)
             heartRateCard
         }
     }
@@ -506,8 +694,8 @@ struct WorkoutDetailView: View {
         }
     }
 
-    private var peakHeartRate: Int? {
-        workout.heartRateSamples.map(\.bpm).max()
+    private var peakHeartRatePoint: HeartRateChartPoint? {
+        heartRatePoints.max { $0.bpm < $1.bpm }
     }
 
     /// 虚线用记录的均值（与指标网格的数字一致），没有时退回样本均值
@@ -541,6 +729,14 @@ struct WorkoutDetailView: View {
             .foregroundStyle(.secondary)
         }
         .cardStyle()
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        // chartXSelection 的拖动识别器会吃掉轻触，用 simultaneousGesture 才抢得到
+        .simultaneousGesture(TapGesture().onEnded {
+            selectedHeartRateDate = nil
+            showHeartRateSheet = true
+        })
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("展开心率详情")
     }
 
     private var heartRateChart: some View {
@@ -550,7 +746,8 @@ struct WorkoutDetailView: View {
         let hi = values.max() ?? 0
         let span = hi - lo
         let pad = span > 0 ? max(2, span * 0.15) : 5
-        let domain: [Double] = [max(0, lo - pad), hi + pad]
+        // 顶部多留些空给峰值点上的数字标注
+        let domain: [Double] = [max(0, lo - pad), hi + pad * 1.5]
         let average = chartAverageHeartRate
         let lastElapsed = workout.heartRateSamples.last?.elapsedSeconds ?? 0
         let end = workout.date.addingTimeInterval(max(workout.durationSeconds, lastElapsed, 1))
@@ -571,6 +768,20 @@ struct WorkoutDetailView: View {
                     )
                     .foregroundStyle(Theme.metricHeartRate)
                     .symbolSize(16)
+                }
+            }
+            if let peak = peakHeartRatePoint {
+                PointMark(
+                    x: .value("时间", peak.date),
+                    y: .value("心率", Double(peak.bpm))
+                )
+                .foregroundStyle(Theme.metricHeartRate)
+                .symbolSize(40)
+                .annotation(position: .top, spacing: 1) {
+                    Text("\(peak.bpm)")
+                        .font(.caption2.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.metricHeartRate)
                 }
             }
             if values.count > 1 {

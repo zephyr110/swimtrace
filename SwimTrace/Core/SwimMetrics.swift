@@ -1,6 +1,5 @@
 import Foundation
 
-/// 由划水次数与用时推算的游泳进阶指标。
 enum SwimMetrics {
     /// 划水频率（次/分）
     static func strokeRate(strokes: Int?, durationSeconds: Double) -> Int? {

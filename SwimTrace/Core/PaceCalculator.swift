@@ -1,6 +1,5 @@
 import Foundation
 
-/// 配速计算：50 / 100 米平均配速。
 enum PaceCalculator {
     /// 单次训练的 50 米平均配速（秒/50米）；有分段按分段算，否则按总量折算。
     static func avgPacePer50(_ workout: WorkoutSnapshot) -> Double? {
@@ -10,20 +9,15 @@ enum PaceCalculator {
     }
 
     /// 单次训练的 100 米平均配速（秒/100米）。
-    /// 有分段时按连续两个 50 米分段配对求平均（不足 100 米的尾段不参与）。
+    /// 有分段时按每 100 米合并求平均（不因休息断开，不足 100 米的尾段不参与）。
     static func avgPacePer100(_ workout: WorkoutSnapshot) -> Double? {
         if !workout.splits.isEmpty {
-            let splits = workout.splits
-            guard splits.count >= 2 else { return nil }
-            var total = 0.0
-            var count = 0
-            var i = 0
-            while i + 1 < splits.count {
-                total += splits[i].seconds + splits[i + 1].seconds
-                count += 1
-                i += 2
+            guard let blocks = SplitGranularity.aggregated(workout.splits, to: 100, respectRest: false) else {
+                return splitsAverage(splits: workout.splits, per: 100)
             }
-            return total / Double(count)
+            let full = blocks.filter { $0.distanceMeters == 100 }
+            guard !full.isEmpty else { return nil }
+            return full.reduce(0.0) { $0 + $1.seconds } / Double(full.count)
         }
         guard workout.distanceMeters >= 100, workout.durationSeconds > 0 else { return nil }
         return workout.durationSeconds / (Double(workout.distanceMeters) / 100)

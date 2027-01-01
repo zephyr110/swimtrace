@@ -1,6 +1,5 @@
 import Foundation
 
-/// 真实海峡与最窄横渡线
 struct Strait: Identifiable, Equatable {
     let id: String
     let name: String

@@ -1,6 +1,5 @@
 import Foundation
 
-/// 耗能评级：把周期内动态千卡折成日均来评档。
 /// 每 143 千卡/天升一个级别（WHO 建议的每周 150 分钟中等强度 ≈ 1,000 千卡/周），级别内再均分三档，共 4 级别 12 档
 enum EnergyRating {
     /// 评级级别，从低到高
@@ -50,7 +49,6 @@ enum EnergyRating {
         Tier.allCases.last { daily >= Double($0.dailyFloorKcal) } ?? .easy1
     }
 
-    /// 某周期的耗能评级快照
     struct Snapshot: Identifiable {
         let period: GoalPeriod
         /// 周期内动态千卡合计（只算填了千卡的训练）

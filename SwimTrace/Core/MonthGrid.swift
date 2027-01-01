@@ -9,7 +9,6 @@ struct CalendarDay: Identifiable, Hashable {
     var workoutCount: Int
 }
 
-/// 月历网格生成与按天聚合。
 enum MonthGrid {
     private static let baseSymbols = ["日", "一", "二", "三", "四", "五", "六"]
 
