@@ -100,5 +100,5 @@ xcodebuild -project SwimTrace.xcodeproj -scheme SwimTrace \
 - 真机运行需在 Xcode 中为 SwimTrace target 选择自己的 Team，并在开发者账号里启用 HealthKit 与 iCloud（CloudKit）能力；`project.yml` 已声明 `iCloud.com.zephyr.swimtrace` 容器与 HealthKit entitlement。
 - 未登录 iCloud 或容器不可用时，`Persistence` 会自动回落为本机存储，设置页显示“未启用 · 仅本机存储”。
 - 健康导入会创建系统授权弹窗，需用户允许读取“体能训练”“游泳距离”“划水次数”“心率”“动态千卡”与“水温”。分段由 lap 事件换算：25 米池两趟合一段、50 米池一趟一段、100 米池一趟拆两段；公开水域（泳池位置元数据 = openWater）导入后无分段、无泳池长度。划水次数取训练关联的划水总数、平均心率取心率均值、动态千卡取活动能量总和；水温取训练时间窗口 `[开始, 结束)` 内 `waterTemperature` 样本（Apple Watch Ultra 游泳时自动记录，系补充数据，读不到不影响导入）的均值；逐点心率取同一窗口内的 `heartRate` 样本，按相对训练开始的秒数保存（30–230 次/分之外的读数丢弃，超过 240 点按桶取均值降采样）。
-- 公开水域记录需要定位权限（`NSLocationWhenInUseUsageDescription`）；`UIBackgroundModes` 声明了 `location`，锁屏后轨迹仍会继续记录。种子数据含一条带合成环湖轨迹的公开水域训练（id 末尾 `…0099`）。
+- 公开水域记录需要定位权限（`NSLocationWhenInUseUsageDescription`）；`UIBackgroundModes` 声明了 `location`，锁屏后轨迹仍会继续记录。种子数据含一条带合成环湖轨迹的公开水域训练（id 末尾 `…0099`）与一条六种泳姿全选的多泳姿训练（id 末尾 `…0098`）。
 - 游泳馆选择器：按关键词调用 `MKLocalSearch`（有定位时偏置到当前位置 40 公里内）；“使用当前位置”按坐标反查场馆名与地址（iOS 26 起用 `MKReverseGeocodingRequest`，之前退回 `CLGeocoder`）。场馆（名称、地址、坐标）存在 `SwimWorkout.poolVenue`。

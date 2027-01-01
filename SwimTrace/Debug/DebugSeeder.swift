@@ -205,6 +205,19 @@ enum DebugSeeder {
             )
         )
 
+        // 一条六种泳姿全选的训练：演示多泳姿胶囊换行
+        context.insert(
+            makeWorkout(
+                daysAgo: 2,
+                distance: 900,
+                stroke: .freestyle,
+                strokes: SwimStroke.pickerCases,
+                poolLength: 50,
+                id: UUID(uuidString: "00000000-0000-0000-0000-000000000098"),
+                venue: venues[2]
+            )
+        )
+
         // 公开水域：西湖环湖合成轨迹（约 2.2 公里，无分段）
         let lakeCenterLat = 30.2460
         let lakeCenterLon = 120.1440
