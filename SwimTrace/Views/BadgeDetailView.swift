@@ -28,7 +28,6 @@ struct BadgeDetailView: View {
                 topBar
                 Spacer(minLength: 0)
                 stage
-                hint
                 Spacer(minLength: 0)
                 info
             }
@@ -89,18 +88,6 @@ struct BadgeDetailView: View {
     /// 外发光与 Metal 侧壁同色：月度挑战用银
     private var stageShading: MedalShading {
         status.badge.category == .monthly ? BadgeMetal.silver.shading : status.badge.shading
-    }
-
-    /// 未解锁也能翻转看背面，两态都显示拖动提示
-    private var hint: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "arrow.left.and.right")
-            Text("左右拖动翻转")
-        }
-        .font(.footnote)
-        .foregroundStyle(.tertiary)
-        .padding(.top, 22)
-        .accessibilityHidden(true)
     }
 
     private var info: some View {
