@@ -110,6 +110,16 @@ enum DebugLaunch {
         ProcessInfo.processInfo.arguments.contains("-widgetGalleryBottom")
     }
 
+    /// 月度徽章调试图廊（-monthlyGallery）：2026 年 1–12 月全部排出
+    static var showsMonthlyGallery: Bool {
+        ProcessInfo.processInfo.arguments.contains("-monthlyGallery")
+    }
+
+    /// 配合 -monthlyGallery：进入后自动打开该月份的详情大图
+    static var monthlyGalleryMonth: Int? {
+        value(after: "-monthlyGalleryMonth").flatMap(Int.init)
+    }
+
     private static func value(after flag: String) -> String? {
         let args = ProcessInfo.processInfo.arguments
         guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }
