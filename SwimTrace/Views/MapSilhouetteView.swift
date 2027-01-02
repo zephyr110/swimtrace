@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// 海峡地图剪影徽标：陆地剪影 + 横渡弧线 + 两端圆点；填色走前景样式（金属渐变 / 未解锁的平涂灰）
-struct StraitEmblemView: View {
-    let straitID: String
+/// 地图剪影徽标（海峡 / 横渡五大洋）：陆地剪影 + 横渡线 + 两端圆点；填色走前景样式（金属渐变 / 未解锁的平涂灰）
+struct MapSilhouetteView: View {
+    let silhouetteID: String
     /// 徽章边长：剪影方框按它等比缩放
     let size: CGFloat
 
     var body: some View {
-        if let silhouette = StraitSilhouettes.silhouette(for: straitID) {
+        if let silhouette = MapSilhouettes.silhouette(for: silhouetteID) {
             // 盾形下半部收窄，方框略小于边宽并上移，四角不压到盾边
             let side = size * 0.54
             ZStack {

@@ -88,8 +88,10 @@ struct AchievementBadge: Identifiable, Hashable {
         /// 泳姿英文双行字标 + 奥运项目距离（米）
         case glyph(BadgeGlyph, distance: Int)
         case mark(BadgeMark)
-        /// 海峡 id：地图剪影（StraitSilhouettes）
+        /// 海峡 id：地图剪影（MapSilhouettes）
         case strait(String)
+        /// 大洋 id：地图剪影（MapSilhouettes）
+        case ocean(String)
     }
 
     let id: String
@@ -164,6 +166,7 @@ enum AchievementCalculator {
             AchievementBadge(id: "open-water-first", category: .special, name: "公开水域初体验", detail: "完成第一次公开水域训练", emblem: .symbol("figure.open.water.swim"), tint: .aqua, form: .roundedRect)
         ]
         + straitBadges
+        + oceanBadges
         + [
             AchievementBadge(id: "equator-loop", category: .special, name: "环绕地球", detail: "累计游泳满 40,075 公里，相当于环绕地球赤道一圈", emblem: .symbol("globe.asia.australia.fill"), tint: .blue, form: .circle),
             AchievementBadge(id: "early-bird", category: .special, name: "晨泳者", detail: "在早上 7 点前开始一次训练", emblem: .symbol("sunrise.fill"), tint: .yellow, form: .triangle)
@@ -222,6 +225,25 @@ enum AchievementCalculator {
         let name = strait.name
         let short = name.hasSuffix("海峡") && name.count > 3 ? String(name.dropLast(2)) : name
         return "横渡\(short)"
+    }
+
+    /// 横渡五大洋徽章的主色按洋的气质：南冰洋冰青、北冰洋极光绿、大西洋蓝、印度洋暖橙、太平洋靛紫
+    private static let oceanTints: [String: BadgeTint] = [
+        "southern": .aqua, "arctic": .green, "atlantic": .blue, "indian": .orange, "pacific": .violet
+    ]
+
+    /// 横渡五大洋徽章（5 枚，按横渡距离升序）：阈值就是东西横渡线的大圆距离
+    private static let oceanBadges: [AchievementBadge] = OceanCatalog.all.compactMap { ocean in
+        guard let tint = oceanTints[ocean.id] else { return nil }
+        return AchievementBadge(
+            id: "ocean-\(ocean.id)",
+            category: .special,
+            name: "横渡\(ocean.name)",
+            detail: "累计游泳满 \(SwimFormat.meters(ocean.distanceMeters)) 米，相当于横渡\(ocean.name)",
+            emblem: .ocean(ocean.id),
+            tint: tint,
+            form: .shield
+        )
     }
 
     /// 泳姿竞速系列：四式各一种异形轮廓、主色与英文双行字标（沿用旧泳姿徽章的视觉）
@@ -471,6 +493,9 @@ enum AchievementCalculator {
             if let strait = strait(for: badge.id) {
                 return cumulative(badge, threshold: strait.widthMeters, context: context)
             }
+            if let ocean = ocean(for: badge.id) {
+                return cumulative(badge, threshold: ocean.distanceMeters, context: context)
+            }
             if let target = strokePaceTargets[badge.id] {
                 return strokePace(badge, target: target, context: context)
             }
@@ -490,6 +515,13 @@ enum AchievementCalculator {
         guard badgeID.hasPrefix("strait-"),
               straitTints[String(badgeID.dropFirst("strait-".count))] != nil else { return nil }
         return StraitCatalog.all.first { badgeID == "strait-\($0.id)" }
+    }
+
+    /// "ocean-<id>" → 大洋；只认已在横渡徽章表里的 id
+    private static func ocean(for badgeID: String) -> OceanCrossing? {
+        guard badgeID.hasPrefix("ocean-"),
+              oceanTints[String(badgeID.dropFirst("ocean-".count))] != nil else { return nil }
+        return OceanCatalog.all.first { badgeID == "ocean-\($0.id)" }
     }
 
     /// 地球赤道周长 40,075 公里（累计里程类是米，这里的进度按公里显示）

@@ -154,6 +154,49 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertEqual(s["strait-bohai"]?.progressText, "90,000 / 106,000 米")
     }
 
+    func testOceanBadgesCoverFiveCrossings() {
+        let oceans = AchievementCalculator.catalog.filter { $0.id.hasPrefix("ocean-") }
+        XCTAssertEqual(oceans.count, 5)
+        // 按东西横渡距离升序：南冰洋 970 公里 → 太平洋 8,180 公里
+        XCTAssertEqual(oceans.map(\.id), [
+            "ocean-southern", "ocean-arctic", "ocean-atlantic", "ocean-indian", "ocean-pacific"
+        ])
+        let byID = Dictionary(uniqueKeysWithValues: oceans.map { ($0.id, $0) })
+        XCTAssertEqual(byID["ocean-southern"]?.name, "横渡南冰洋")
+        XCTAssertEqual(byID["ocean-atlantic"]?.detail, "累计游泳满 2,840,000 米，相当于横渡大西洋")
+        XCTAssertEqual(byID["ocean-pacific"]?.detail, "累计游泳满 8,180,000 米，相当于横渡太平洋")
+        for ocean in oceans {
+            guard case .ocean(let id) = ocean.emblem else {
+                return XCTFail("\(ocean.id) 应为大洋地图剪影")
+            }
+            XCTAssertEqual("ocean-\(id)", ocean.id)
+            XCTAssertEqual(ocean.form, .shield)
+            XCTAssertEqual(ocean.category, .special)
+        }
+        XCTAssertEqual(oceans.map(\.tint), [.aqua, .green, .blue, .orange, .violet])
+    }
+
+    func testOceanBadgeThresholdIsCrossingDistance() {
+        // 南冰洋 970,000 米：差 1 米未得，跨过的那次训练获得
+        let under = [snap(date(2026, 11, 1), distance: 969_999)]
+        let locked = statuses(under, now: date(2026, 12, 31))["ocean-southern"]
+        XCTAssertNil(locked?.earnedDate)
+        XCTAssertEqual(locked?.progressText, "969,999 / 970,000 米")
+
+        let over = [
+            snap(date(2026, 11, 1), distance: 500_000),
+            snap(date(2026, 11, 8), distance: 470_000)
+        ]
+        XCTAssertEqual(statuses(over, now: date(2026, 12, 31))["ocean-southern"]?.earnedDate, date(2026, 11, 8))
+
+        // 200 万米：北冰洋（196 万）拿下，大西洋（284 万）还差一点
+        let swim = [snap(date(2026, 11, 1), distance: 2_000_000)]
+        let s = statuses(swim, now: date(2026, 12, 31))
+        XCTAssertNotNil(s["ocean-arctic"]?.earnedDate)
+        XCTAssertNil(s["ocean-atlantic"]?.earnedDate)
+        XCTAssertEqual(s["ocean-atlantic"]?.progressText, "2,000,000 / 2,840,000 米")
+    }
+
     func testEquatorLoopBadgeTracksCumulativeKilometers() {
         let under = [
             snap(date(2026, 11, 1), distance: 30_000),
@@ -517,8 +560,9 @@ final class AchievementCalculatorTests: XCTestCase {
         for id in ["first-swim", "first-pb", "pb-10", "all-distances", "strokes-all", "open-water-first", "strait-english", "early-bird"] {
             XCTAssertNil(byID[id]?.metal, id)
         }
-        for strait in AchievementCalculator.catalog where strait.id.hasPrefix("strait-") {
-            XCTAssertNil(strait.metal, strait.id)
+        for badge in AchievementCalculator.catalog
+        where badge.id.hasPrefix("strait-") || badge.id.hasPrefix("ocean-") {
+            XCTAssertNil(badge.metal, badge.id)
         }
         // 泳姿竞速用英文双行字标 + 项目距离
         XCTAssertEqual(byID["stroke-freestyle-50-gold"]?.emblem, .glyph(.freestyle, distance: 50))
@@ -559,7 +603,7 @@ final class AchievementCalculatorTests: XCTestCase {
         // 空数据：六个分组都在（月度列全年 12 个月），全部未获得
         let emptySections = AchievementCalculator.sections(for: [], now: date(2026, 12, 31), calendar: calendar)
         XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .stroke, .streak, .special, .monthly])
-        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 37, 3, 14, 12])
+        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 37, 3, 19, 12])
         XCTAssertTrue(AchievementCalculator.earnedBadges(in: emptySections).isEmpty)
 
         let workouts = [
