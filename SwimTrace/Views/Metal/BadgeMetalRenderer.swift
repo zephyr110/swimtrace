@@ -342,7 +342,7 @@ final class BadgeMetalRenderer: NSObject, MTKViewDelegate {
     private var angleRadians: Float = 0
     private var projection: simd_float4x4
 
-    init?(device: MTLDevice, badge: AchievementBadge, earnedDate: Date, pixelFormat: MTLPixelFormat, sampleCount: Int) {
+    init?(device: MTLDevice, badge: AchievementBadge, earnedDate: Date?, pixelFormat: MTLPixelFormat, sampleCount: Int) {
         guard let queue = device.makeCommandQueue() else { return nil }
         guard let library = device.makeDefaultLibrary(),
               let vertexFn = library.makeFunction(name: "badgeVertex"),
@@ -380,15 +380,30 @@ final class BadgeMetalRenderer: NSObject, MTKViewDelegate {
                   options: .storageModeShared
               ) else { return nil }
 
-        guard let faceTexture = Self.bakedTexture(device: device, content: BadgeMedalView(badge: badge, size: 256, isEarned: true)),
-              let backTexture = Self.bakedTexture(device: device, content: BadgeBackView(badge: badge, earnedDate: earnedDate, size: 256)),
+        // 未解锁：正面灰章、背面是「尚未解锁」刻字灰板
+        let faceContent = AnyView(BadgeMedalView(badge: badge, size: 256, isEarned: earnedDate != nil))
+        let backContent: AnyView
+        if let earnedDate {
+            backContent = AnyView(BadgeBackView(badge: badge, earnedDate: earnedDate, size: 256))
+        } else {
+            backContent = AnyView(LockedBadgeBackView(badge: badge, size: 256))
+        }
+        guard let faceTexture = Self.bakedTexture(device: device, content: faceContent),
+              let backTexture = Self.bakedTexture(device: device, content: backContent),
               let fleckTexture = BadgeFlecks.makeTexture(device: device),
               let envTexture = BadgeEnvironment.makeCube(device: device) else { return nil }
 
-        // 侧壁色跟正面外环一致；月度挑战是银色
-        let shading = badge.category == .monthly ? BadgeMetal.silver.shading : badge.shading
-        let sideTint = Self.rgba(shading.base)
-        let sideDeep = Self.rgba(shading.deep)
+        // 侧壁色跟正面外环一致；月度挑战是银色，未解锁是灰金属
+        let sideTint: SIMD4<Float>
+        let sideDeep: SIMD4<Float>
+        if earnedDate == nil {
+            sideTint = SIMD4<Float>(0.42, 0.42, 0.45, 1)
+            sideDeep = SIMD4<Float>(0.15, 0.15, 0.17, 1)
+        } else {
+            let shading = badge.category == .monthly ? BadgeMetal.silver.shading : badge.shading
+            sideTint = Self.rgba(shading.base)
+            sideDeep = Self.rgba(shading.deep)
+        }
 
         self.commandQueue = queue
         self.pipeline = pipeline

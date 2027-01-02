@@ -47,29 +47,29 @@ struct BadgeDetailView: View {
         .padding(.top, 12)
     }
 
-    /// 翻转中的徽章：已解锁走 Metal 3D 币坯（拖拽由 MTKView 内置手势接管），
-    /// 无 Metal 环境退回旧 SwiftUI 切片立体；未解锁是平面灰章
+    /// 翻转中的徽章：两态都走 Metal 3D 币坯（拖拽由 MTKView 内置手势接管），
+    /// 无 Metal 环境退回旧 SwiftUI：已解锁是切片立体 + 背面刻字，未解锁是平面灰章
     private var stage: some View {
         let angle = BadgeSpin.normalized(yaw)
-        let usesMetal = status.isEarned && MetalBadgeView.isSupported
+        let usesMetal = MetalBadgeView.isSupported
         return ZStack {
-            if status.isEarned, let date = status.earnedDate {
-                if MetalBadgeView.isSupported {
+            if usesMetal {
+                if status.isEarned {
                     // 原来的外发光：模糊的轮廓色垫在 3D 币后面
                     status.badge.form.outline(size: badgeSize)
                         .fill(stageShading.glow.opacity(0.30))
                         .blur(radius: badgeSize * 0.085)
-                    MetalBadgeView(badge: status.badge, earnedDate: date, yaw: $yaw, size: badgeSize)
+                }
+                MetalBadgeView(badge: status.badge, earnedDate: status.earnedDate, yaw: $yaw, size: badgeSize)
+            } else if let date = status.earnedDate {
+                let backAngle = angle > 0 ? angle - 180 : angle + 180
+                if BadgeSpin.showsBack(angle) {
+                    BadgeSolid(badge: status.badge, size: badgeSize, angle: backAngle, showsBack: true) {
+                        BadgeBackView(badge: status.badge, earnedDate: date, size: badgeSize, lightShift: backAngle)
+                    }
                 } else {
-                    let backAngle = angle > 0 ? angle - 180 : angle + 180
-                    if BadgeSpin.showsBack(angle) {
-                        BadgeSolid(badge: status.badge, size: badgeSize, angle: backAngle, showsBack: true) {
-                            BadgeBackView(badge: status.badge, earnedDate: date, size: badgeSize, lightShift: backAngle)
-                        }
-                    } else {
-                        BadgeSolid(badge: status.badge, size: badgeSize, angle: angle, showsBack: false) {
-                            BadgeMedalView(badge: status.badge, size: badgeSize, isEarned: true, lightShift: angle)
-                        }
+                    BadgeSolid(badge: status.badge, size: badgeSize, angle: angle, showsBack: false) {
+                        BadgeMedalView(badge: status.badge, size: badgeSize, isEarned: true, lightShift: angle)
                     }
                 }
             } else {
@@ -79,13 +79,11 @@ struct BadgeDetailView: View {
         }
         .frame(width: badgeSize, height: badgeSize)
         .contentShape(Rectangle())
-        .gesture(spinGesture, isEnabled: status.isEarned && !usesMetal)
+        .gesture(spinGesture, isEnabled: !usesMetal)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
-        .accessibilityHint(status.isEarned ? "左右拖动可翻转徽章查看背面" : "")
-        .accessibilityAction(named: Text("翻转")) {
-            if status.isEarned { flip() }
-        }
+        .accessibilityHint("左右拖动可翻转徽章查看背面")
+        .accessibilityAction(named: Text("翻转")) { flip() }
     }
 
     /// 外发光与 Metal 侧壁同色：月度挑战用银
@@ -93,18 +91,16 @@ struct BadgeDetailView: View {
         status.badge.category == .monthly ? BadgeMetal.silver.shading : status.badge.shading
     }
 
-    @ViewBuilder
+    /// 未解锁也能翻转看背面，两态都显示拖动提示
     private var hint: some View {
-        if status.isEarned {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.left.and.right")
-                Text("左右拖动翻转")
-            }
-            .font(.footnote)
-            .foregroundStyle(.tertiary)
-            .padding(.top, 22)
-            .accessibilityHidden(true)
+        HStack(spacing: 5) {
+            Image(systemName: "arrow.left.and.right")
+            Text("左右拖动翻转")
         }
+        .font(.footnote)
+        .foregroundStyle(.tertiary)
+        .padding(.top, 22)
+        .accessibilityHidden(true)
     }
 
     private var info: some View {
@@ -301,9 +297,58 @@ struct BadgeBackView: View {
     var lightShift: Double = 0
 
     var body: some View {
-        let outline = badge.form.outline(size: size)
         let shading = badge.backShading
-        let content = badge.form.backContent
+        BadgeBackPlate(badge: badge, shading: shading, size: size, lightShift: lightShift) {
+            VStack(spacing: size * 0.014) {
+                Text("赢得日期")
+                    .font(.system(size: size * 0.048, weight: .semibold))
+                Text(SwimFormat.fullDate(earnedDate))
+                    .font(.system(size: size * 0.078, weight: .bold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text("泳迹")
+                    .font(.system(size: size * 0.062, weight: .heavy))
+                    .foregroundStyle(shading.mark)
+                    .padding(.top, size * 0.03)
+            }
+            .engraved(size: size, shading: shading)
+        }
+    }
+}
+
+/// 未解锁徽章的背面：整面灰金属，只刻「尚未解锁」与「泳迹」
+struct LockedBadgeBackView: View {
+    let badge: AchievementBadge
+    var size: CGFloat = 280
+
+    var body: some View {
+        let shading = BackShading.locked
+        BadgeBackPlate(badge: badge, shading: shading, size: size) {
+            VStack(spacing: size * 0.014) {
+                Text("尚未解锁")
+                    .font(.system(size: size * 0.066, weight: .bold))
+                Text("泳迹")
+                    .font(.system(size: size * 0.062, weight: .heavy))
+                    .foregroundStyle(shading.mark)
+                    .padding(.top, size * 0.03)
+            }
+            .engraved(size: size, shading: shading)
+        }
+    }
+}
+
+/// 背面底板：金属渐变 + 角向反光 + 凹面光影 + 描边，刻字由调用方给出并按形状缩放下移
+private struct BadgeBackPlate<Content: View>: View {
+    let badge: AchievementBadge
+    let shading: BackShading
+    let size: CGFloat
+    var lightShift: Double = 0
+    @ViewBuilder var engraving: () -> Content
+
+    var body: some View {
+        let outline = badge.form.outline(size: size)
+        let layout = badge.form.backContent
         ZStack {
             outline.fill(
                 RadialGradient(
@@ -346,31 +391,20 @@ struct BadgeBackView: View {
                 )
             )
             outline.stroke(Color.black.opacity(0.32), lineWidth: max(1, size * 0.008))
-            engraved(shading)
-                .scaleEffect(content.scale)
-                .offset(y: size * content.offsetY)
+            engraving()
+                .scaleEffect(layout.scale)
+                .offset(y: size * layout.offsetY)
         }
         .frame(width: size, height: size)
     }
+}
 
-    /// 浮雕刻字：小字「赢得日期」+ 大字日期 + 底部泳迹字标
-    private func engraved(_ shading: BackShading) -> some View {
-        VStack(spacing: size * 0.014) {
-            Text("赢得日期")
-                .font(.system(size: size * 0.048, weight: .semibold))
-            Text(SwimFormat.fullDate(earnedDate))
-                .font(.system(size: size * 0.078, weight: .bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text("泳迹")
-                .font(.system(size: size * 0.062, weight: .heavy))
-                .foregroundStyle(shading.mark)
-                .padding(.top, size * 0.03)
-        }
-        .foregroundStyle(shading.text)
-        .shadow(color: .black.opacity(0.35), radius: 0.5, y: size * 0.006)
-        .shadow(color: shading.mark.opacity(0.28), radius: 0.5, y: -size * 0.004)
+private extension View {
+    /// 浮雕刻字：向下本影 + 顶部高光
+    func engraved(size: CGFloat, shading: BackShading) -> some View {
+        foregroundStyle(shading.text)
+            .shadow(color: .black.opacity(0.35), radius: 0.5, y: size * 0.006)
+            .shadow(color: shading.mark.opacity(0.28), radius: 0.5, y: -size * 0.004)
     }
 }
 
@@ -380,6 +414,14 @@ private struct BackShading {
     let edge: Color
     let text: Color
     let mark: Color
+
+    /// 未解锁背板：暗灰金属，刻字亮灰
+    static let locked = BackShading(
+        center: Color(white: 0.34),
+        edge: Color(white: 0.15),
+        text: Color(white: 0.74),
+        mark: Color(white: 0.60)
+    )
 }
 
 private extension AchievementBadge {

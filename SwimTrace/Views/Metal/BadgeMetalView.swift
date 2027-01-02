@@ -5,7 +5,8 @@ import SwiftUI
 /// 角度经 Binding 与 SwiftUI 同步：拖拽/惯性由 Coordinator 写回，翻转按钮改 Binding 再由它动画过去
 struct MetalBadgeView: UIViewRepresentable {
     let badge: AchievementBadge
-    let earnedDate: Date
+    /// 赢得日期；nil 为未解锁（灰章 + 灰色背板）
+    let earnedDate: Date?
     /// 绕 Y 轴角度（度）：0 = 正面，180 = 背面
     @Binding var yaw: Double
     let size: CGFloat
@@ -62,7 +63,7 @@ extension MetalBadgeView {
             super.init()
         }
 
-        func makeView(size: CGFloat, badge: AchievementBadge, earnedDate: Date, initialYaw: Double) -> MTKView {
+        func makeView(size: CGFloat, badge: AchievementBadge, earnedDate: Date?, initialYaw: Double) -> MTKView {
             let view = MTKView(frame: CGRect(x: 0, y: 0, width: size, height: size), device: MTLCreateSystemDefaultDevice())
             view.colorPixelFormat = .bgra8Unorm
             view.depthStencilPixelFormat = .depth32Float
