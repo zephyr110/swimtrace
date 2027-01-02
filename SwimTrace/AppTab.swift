@@ -125,6 +125,21 @@ enum DebugLaunch {
         value(after: "-monthlyGalleryMonth").flatMap(Int.init)
     }
 
+    /// 奖章调试图廊（-badgeGallery）：全部目录徽章按已获得态排出
+    static var showsBadgeGallery: Bool {
+        ProcessInfo.processInfo.arguments.contains("-badgeGallery")
+    }
+
+    /// 配合 -badgeGallery：只看某分组（按 BadgeCategory.title，如「里程碑」）
+    static var badgeGalleryCategory: String? {
+        value(after: "-badgeGalleryCategory")
+    }
+
+    /// 配合 -badgeGallery：进入后自动打开该徽章 id 的详情
+    static var badgeGalleryDetailID: String? {
+        value(after: "-badgeGalleryDetail")
+    }
+
     private static func value(after flag: String) -> String? {
         let args = ProcessInfo.processInfo.arguments
         guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }

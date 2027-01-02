@@ -29,6 +29,8 @@ struct SwimTraceApp: App {
             WidgetGalleryView()
         } else if DebugLaunch.showsMonthlyGallery {
             MonthlyBadgeGalleryView()
+        } else if DebugLaunch.showsBadgeGallery {
+            BadgeGalleryView()
         } else {
             RootTabView()
         }
