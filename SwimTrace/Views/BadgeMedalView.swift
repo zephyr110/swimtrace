@@ -298,7 +298,7 @@ struct MonthlyChallengeMedal: View {
         let edge = CGSize(width: faceSize * Self.inlayOffset.width, height: faceSize * Self.inlayOffset.height)
         switch month {
         case 1:
-            bar(cx: 0.358, faceSize: faceSize, color: stroke, bevel: bevel, width: 0.032)
+            bar(cx: 0.358, faceSize: faceSize, color: stroke, bevel: bevel)
         case 10:
             ZStack(alignment: .topLeading) {
                 if let bevel {
@@ -318,7 +318,7 @@ struct MonthlyChallengeMedal: View {
                 BadgeOutlineText(
                     text: "2",
                     fontSize: faceSize * 0.78,
-                    weight: .heavy,
+                    weight: .semibold,
                     design: .default,
                     fontWidth: .condensed,
                     fill: fill,
@@ -333,7 +333,7 @@ struct MonthlyChallengeMedal: View {
             BadgeOutlineText(
                 text: "\(month)",
                 fontSize: faceSize * 0.78,
-                weight: .heavy,
+                weight: .semibold,
                 design: .default,
                 fontWidth: .condensed,
                 fill: fill,
@@ -347,7 +347,7 @@ struct MonthlyChallengeMedal: View {
     }
 
     /// 「1」的竖条：上下都被盘面轮廓裁掉，只留中间一段；bevel 非空时先垫一条右下偏移的暗条
-    private func bar(cx: CGFloat, faceSize: CGFloat, color: Color, bevel: Color?, width: CGFloat = 0.035) -> some View {
+    private func bar(cx: CGFloat, faceSize: CGFloat, color: Color, bevel: Color?, width: CGFloat = 0.032) -> some View {
         ZStack(alignment: .topLeading) {
             if let bevel {
                 Rectangle()
@@ -365,10 +365,10 @@ struct MonthlyChallengeMedal: View {
         }
     }
 
-    /// 「0」的圆环：直径 0.49、描边 0.030 盘面，右上被盘缘裁、左下被斜缝裁
+    /// 「0」的圆环：直径 0.49、描边与竖条同宽 0.032 盘面，右上被盘缘裁、左下被斜缝裁
     private func ring(faceSize: CGFloat, color: Color, offset: CGSize = .zero) -> some View {
         Circle()
-            .stroke(color, lineWidth: faceSize * 0.030)
+            .stroke(color, lineWidth: faceSize * 0.032)
             .frame(width: faceSize * 0.49, height: faceSize * 0.49)
             .position(x: faceSize * 0.600 + offset.width, y: faceSize * 0.356 + offset.height)
     }
