@@ -98,6 +98,24 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertEqual(statuses(over, now: date(2026, 12, 31))["strait-english"]?.earnedDate, date(2026, 11, 8))
     }
 
+    func testEquatorLoopBadgeTracksCumulativeKilometers() {
+        let under = [
+            snap(date(2026, 11, 1), distance: 30_000),
+            snap(date(2026, 11, 2), distance: 15_000)
+        ]
+        let s = statuses(under, now: date(2026, 12, 31))
+        XCTAssertNil(s["equator-loop"]?.earnedDate)
+        XCTAssertEqual(s["equator-loop"]?.progress ?? 0, 45_000.0 / 40_075_000.0, accuracy: 0.000001)
+        XCTAssertEqual(s["equator-loop"]?.progressText, "45 / 40,075 公里")
+
+        // 跨过 40,075 公里的那个训练获得
+        let over = [
+            snap(date(2026, 11, 1), distance: 40_000_000),
+            snap(date(2026, 11, 8), distance: 75_000)
+        ]
+        XCTAssertEqual(statuses(over, now: date(2026, 12, 31))["equator-loop"]?.earnedDate, date(2026, 11, 8))
+    }
+
     func testPBImprovementsBadges() {
         // 12 次 50 米成绩逐个变快：11 次刷新，第 10 次刷新发生在 11 月 11 日
         let improved = (0..<12).map { i in
@@ -367,6 +385,7 @@ final class AchievementCalculatorTests: XCTestCase {
             "streak-26": "flame.fill",
             "open-water-first": "figure.open.water.swim",
             "strait-english": "water.waves",
+            "equator-loop": "globe.asia.australia.fill",
             "early-bird": "sunrise.fill"
         ]
         for (id, name) in symbols {
@@ -386,7 +405,7 @@ final class AchievementCalculatorTests: XCTestCase {
         // 空数据：六个分组都在（月度列全年 12 个月），全部未获得
         let emptySections = AchievementCalculator.sections(for: [], now: date(2026, 12, 31), calendar: calendar)
         XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .stroke, .streak, .special, .monthly])
-        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 5, 3, 3, 12])
+        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 5, 3, 4, 12])
         XCTAssertTrue(AchievementCalculator.earnedBadges(in: emptySections).isEmpty)
 
         let workouts = [

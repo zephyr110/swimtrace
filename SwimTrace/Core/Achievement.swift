@@ -138,6 +138,7 @@ enum AchievementCalculator {
             // 特色：公开水域圆角矩形，横渡盾形，晨泳三角（日出山峰）
             AchievementBadge(id: "open-water-first", category: .special, name: "公开水域初体验", detail: "完成第一次公开水域训练", emblem: .symbol("figure.open.water.swim"), tint: .aqua, form: .roundedRect),
             AchievementBadge(id: "strait-english", category: .special, name: "横渡英吉利", detail: "累计游泳满 33,000 米，相当于横渡英吉利海峡", emblem: .symbol("water.waves"), tint: .blue, form: .shield),
+            AchievementBadge(id: "equator-loop", category: .special, name: "环绕地球", detail: "累计游泳满 40,075 公里，相当于环绕地球赤道一圈", emblem: .symbol("globe.asia.australia.fill"), tint: .blue, form: .circle),
             AchievementBadge(id: "early-bird", category: .special, name: "晨泳者", detail: "在早上 7 点前开始一次训练", emblem: .symbol("sunrise.fill"), tint: .yellow, form: .triangle)
         ]
 
@@ -253,6 +254,8 @@ enum AchievementCalculator {
 
         case "strait-english":
             return cumulative(badge, threshold: englishStraitMeters, context: context)
+        case "equator-loop":
+            return equatorLoop(badge, context: context)
 
         case "first-pb":
             return earned(badge, at: context.improvements.first?.date)
@@ -335,6 +338,24 @@ enum AchievementCalculator {
 
     private static var englishStraitMeters: Int {
         StraitCatalog.all.first { $0.id == "english" }?.widthMeters ?? 33_000
+    }
+
+    /// 地球赤道周长 40,075 公里（累计里程类是米，这里的进度按公里显示）
+    private static let equatorMeters = 40_075_000
+
+    private static func equatorLoop(_ badge: AchievementBadge, context: Context) -> BadgeStatus {
+        var sum = 0
+        for workout in context.sorted {
+            sum += workout.distanceMeters
+            if sum >= equatorMeters {
+                return earned(badge, at: workout.date)
+            }
+        }
+        return locked(
+            badge,
+            progress: Double(sum) / Double(equatorMeters),
+            text: "\(SwimFormat.meters(sum / 1_000)) / \(SwimFormat.meters(equatorMeters / 1_000)) 公里"
+        )
     }
 
     private static func earned(_ badge: AchievementBadge, at date: Date?) -> BadgeStatus {
