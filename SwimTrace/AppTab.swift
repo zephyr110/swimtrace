@@ -95,7 +95,7 @@ enum DebugLaunch {
         ProcessInfo.processInfo.arguments.contains("-widgetGallery")
     }
 
-    /// 调试图廊的数据变体：live（默认）/ rich（把时钟拨到 2026-12-31）/ empty / noGoal
+    /// 调试图廊的数据变体：live（默认）/ rich（把时钟拨到 2026-12-31）/ empty / noGoal / zero（有目标没训练）
     static var widgetGalleryVariant: String? {
         value(after: "-widgetGalleryVariant")
     }

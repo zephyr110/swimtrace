@@ -11,7 +11,7 @@ struct WidgetGalleryView: View {
     @State private var loadedBasemapID: String?
 
     private enum Variant: String {
-        case live, rich, empty, noGoal
+        case live, rich, empty, noGoal, zero
     }
 
     private var variant: Variant {
@@ -32,7 +32,7 @@ struct WidgetGalleryView: View {
     }
 
     private var snapshot: WidgetSnapshot {
-        let source = variant == .empty ? [] : workouts.map(\.snapshot)
+        let source = variant == .empty || variant == .zero ? [] : workouts.map(\.snapshot)
         return WidgetSnapshotBuilder.build(workouts: source, goals: goals, now: now)
     }
 
