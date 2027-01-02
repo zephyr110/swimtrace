@@ -275,7 +275,7 @@ private struct BadgeSolid<Face: View>: View {
 
 // MARK: - 背面
 
-/// 徽章背面：整面金属渐变 + 浮雕刻字（赢得日期 / 日期 / 泳迹字标）；月度挑战是银色六边形
+/// 徽章背面：整面金属渐变 + 浮雕刻字（赢得日期 / 日期）；月度挑战是银色六边形
 struct BadgeBackView: View {
     let badge: AchievementBadge
     let earnedDate: Date
@@ -294,17 +294,13 @@ struct BadgeBackView: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                Text("泳迹")
-                    .font(.system(size: size * 0.062, weight: .heavy))
-                    .foregroundStyle(shading.mark)
-                    .padding(.top, size * 0.03)
             }
             .engraved(size: size, shading: shading)
         }
     }
 }
 
-/// 未解锁徽章的背面：整面灰金属，只刻「尚未解锁」与「泳迹」
+/// 未解锁徽章的背面：整面灰金属，只刻「尚未解锁」
 struct LockedBadgeBackView: View {
     let badge: AchievementBadge
     var size: CGFloat = 280
@@ -315,10 +311,6 @@ struct LockedBadgeBackView: View {
             VStack(spacing: size * 0.014) {
                 Text("尚未解锁")
                     .font(.system(size: size * 0.066, weight: .bold))
-                Text("泳迹")
-                    .font(.system(size: size * 0.062, weight: .heavy))
-                    .foregroundStyle(shading.mark)
-                    .padding(.top, size * 0.03)
             }
             .engraved(size: size, shading: shading)
         }
