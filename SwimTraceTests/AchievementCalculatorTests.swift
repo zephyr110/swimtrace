@@ -19,14 +19,15 @@ final class AchievementCalculatorTests: XCTestCase {
         duration: Double = 0,
         isOpenWater: Bool = false,
         stroke: SwimStroke = .unknown,
-        strokes: [SwimStroke] = []
+        strokes: [SwimStroke] = [],
+        splits: [SwimSplit] = []
     ) -> WorkoutSnapshot {
         WorkoutSnapshot(
             id: UUID(),
             date: date,
             distanceMeters: distance,
             durationSeconds: duration,
-            splits: [],
+            splits: splits,
             isOpenWater: isOpenWater,
             stroke: stroke,
             strokes: strokes
@@ -163,7 +164,8 @@ final class AchievementCalculatorTests: XCTestCase {
         ]
         let multiStatuses = statuses(multi, now: date(2026, 12, 31))
         XCTAssertEqual(multiStatuses["strokes-all"]?.earnedDate, date(2026, 11, 1))
-        XCTAssertEqual(multiStatuses["stroke-butterfly"]?.earnedDate, date(2026, 11, 1))
+        // 多泳姿训练不计入泳姿竞速
+        XCTAssertNil(multiStatuses["stroke-butterfly-100-bronze"]?.earnedDate)
         let kickboardOnly = [
             snap(date(2026, 11, 1), distance: 100, stroke: .kickboard)
         ]
@@ -306,23 +308,97 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertNil(statuses(poolOnly, now: date(2026, 12, 31))["open-water-first"]?.earnedDate)
     }
 
-    func testStrokeBadges() {
+    func testStrokePaceTiersEarnByBestTime() {
+        // 50 米自由泳：铜 55 / 银 40 / 金 32 秒；36 秒先拿银，31 秒刷新拿金
         let workouts = [
-            snap(date(2026, 11, 1), distance: 3000, stroke: .freestyle),
-            snap(date(2026, 11, 2), distance: 2500, stroke: .freestyle),   // 自由泳累计 5,500 过线
-            snap(date(2026, 11, 3), distance: 2000, stroke: .medley),      // 混合泳不计入任何专项
-            snap(date(2026, 11, 4), distance: 800, stroke: .breaststroke),
-            snap(date(2026, 11, 5), distance: 300, stroke: .backstroke)
+            snap(date(2026, 11, 1), distance: 50, duration: 36, stroke: .freestyle),
+            snap(date(2026, 11, 8), distance: 50, duration: 31, stroke: .freestyle)
         ]
         let s = statuses(workouts, now: date(2026, 12, 31))
-        XCTAssertEqual(s["stroke-freestyle"]?.earnedDate, date(2026, 11, 2))
-        XCTAssertNil(s["stroke-breaststroke"]?.earnedDate)
-        XCTAssertEqual(s["stroke-breaststroke"]?.progress ?? 0, 0.4, accuracy: 0.0001)
-        XCTAssertEqual(s["stroke-breaststroke"]?.progressText, "800 / 2,000 米")
-        XCTAssertEqual(s["stroke-backstroke"]?.progressText, "300 / 1,000 米")
-        XCTAssertEqual(s["stroke-butterfly"]?.progress ?? -1, 0)
-        XCTAssertEqual(s["stroke-butterfly"]?.progressText, "0 / 500 米")
+        XCTAssertEqual(s["stroke-freestyle-50-bronze"]?.earnedDate, date(2026, 11, 1))
+        XCTAssertEqual(s["stroke-freestyle-50-silver"]?.earnedDate, date(2026, 11, 1))
+        XCTAssertEqual(s["stroke-freestyle-50-gold"]?.earnedDate, date(2026, 11, 8))
+        XCTAssertEqual(s["stroke-freestyle-50-gold"]?.badge.category, .stroke)
         XCTAssertEqual(s["strokes-all"]?.badge.category, .stroke)
+        // 100 米没游过：进度 0，文案「尚无成绩」
+        XCTAssertNil(s["stroke-freestyle-100-bronze"]?.earnedDate)
+        XCTAssertEqual(s["stroke-freestyle-100-bronze"]?.progress ?? -1, 0)
+        XCTAssertEqual(s["stroke-freestyle-100-bronze"]?.progressText, "尚无成绩")
+        // 别的泳姿互不串门
+        XCTAssertNil(s["stroke-breaststroke-100-bronze"]?.earnedDate)
+        XCTAssertEqual(s["stroke-breaststroke-100-bronze"]?.progressText, "尚无成绩")
+    }
+
+    func testStrokePaceThresholdIsInclusive() {
+        let exact = [snap(date(2026, 11, 1), distance: 50, duration: 55, stroke: .freestyle)]
+        XCTAssertEqual(statuses(exact, now: date(2026, 12, 31))["stroke-freestyle-50-bronze"]?.earnedDate, date(2026, 11, 1))
+
+        let missed = [snap(date(2026, 11, 1), distance: 50, duration: 55.01, stroke: .freestyle)]
+        let s = statuses(missed, now: date(2026, 12, 31))
+        XCTAssertNil(s["stroke-freestyle-50-bronze"]?.earnedDate)
+        XCTAssertEqual(s["stroke-freestyle-50-bronze"]?.progress ?? 0, 55 / 55.01, accuracy: 0.0001)
+        XCTAssertEqual(s["stroke-freestyle-50-bronze"]?.progressText, "最佳 55.01 秒")
+    }
+
+    func testStrokePaceUsesBestRollingWindowOfSplits() {
+        // 200 米自由泳分段 33 / 35 / 34 / 36：50 米最快 33（银，差金 32），
+        // 100 米最快 33+35=68（金），200 米 138（金）；400 米凑不出窗口
+        let workout = snap(
+            date(2026, 11, 3),
+            distance: 200,
+            duration: 138,
+            stroke: .freestyle,
+            splits: [33, 35, 34, 36].map { SwimSplit(distanceMeters: 50, seconds: $0) }
+        )
+        let s = statuses([workout], now: date(2026, 12, 31))
+        XCTAssertEqual(s["stroke-freestyle-50-bronze"]?.earnedDate, date(2026, 11, 3))
+        XCTAssertEqual(s["stroke-freestyle-50-silver"]?.earnedDate, date(2026, 11, 3))
+        XCTAssertNil(s["stroke-freestyle-50-gold"]?.earnedDate)
+        XCTAssertEqual(s["stroke-freestyle-50-gold"]?.progress ?? 0, 32 / 33, accuracy: 0.0001)
+        XCTAssertEqual(s["stroke-freestyle-50-gold"]?.progressText, "最佳 33.00 秒")
+        XCTAssertEqual(s["stroke-freestyle-100-gold"]?.earnedDate, date(2026, 11, 3))
+        XCTAssertEqual(s["stroke-freestyle-200-gold"]?.earnedDate, date(2026, 11, 3))
+        XCTAssertEqual(s["stroke-freestyle-400-bronze"]?.progressText, "尚无成绩")
+    }
+
+    func testStrokePaceIgnoresMultiStrokeAndOpenWater() {
+        let workouts = [
+            // 多泳姿训练：分段归不到单一泳姿
+            snap(date(2026, 11, 1), distance: 50, duration: 30, stroke: .freestyle, strokes: [.freestyle, .breaststroke]),
+            // 公开水域不计泳池成绩
+            snap(date(2026, 11, 2), distance: 50, duration: 30, isOpenWater: true, stroke: .freestyle),
+            // 混合泳不算自由泳
+            snap(date(2026, 11, 3), distance: 50, duration: 30, stroke: .medley)
+        ]
+        let s = statuses(workouts, now: date(2026, 12, 31))
+        for id in ["stroke-freestyle-50-gold", "stroke-freestyle-50-silver", "stroke-freestyle-50-bronze"] {
+            XCTAssertNil(s[id]?.earnedDate, id)
+        }
+        XCTAssertEqual(s["stroke-freestyle-50-bronze"]?.progressText, "尚无成绩")
+    }
+
+    func testStrokePaceCatalogCoversOlympicEvents() {
+        let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
+        let paceBadges = AchievementCalculator.catalog.filter { $0.category == .stroke && $0.metal != nil }
+        XCTAssertEqual(paceBadges.count, 36)
+        // 12 个奥运个人项目：自由泳 50–1500，仰 / 蛙 / 蝶 100、200
+        let events = Set(paceBadges.compactMap { badge -> String? in
+            guard case .glyph(let glyph, let distance) = badge.emblem else { return nil }
+            return "\(glyph.rawValue)-\(distance)"
+        })
+        XCTAssertEqual(events, Set([
+            "freestyle-50", "freestyle-100", "freestyle-200", "freestyle-400", "freestyle-800", "freestyle-1500",
+            "backstroke-100", "backstroke-200",
+            "breaststroke-100", "breaststroke-200",
+            "butterfly-100", "butterfly-200"
+        ]))
+        // 名称含泳姿、距离与奖牌；详情含门槛与百米配速
+        XCTAssertEqual(byID["stroke-freestyle-50-gold"]?.name, "自由泳 50 米金牌")
+        XCTAssertEqual(byID["stroke-freestyle-50-gold"]?.detail, "50 米自由泳游进 32.00 秒（百米配速 1:04）")
+        XCTAssertEqual(byID["stroke-freestyle-100-silver"]?.detail, "100 米自由泳游进 1:40.00 秒（百米配速 1:40）")
+        XCTAssertEqual(byID["stroke-freestyle-1500-bronze"]?.detail, "1500 米自由泳游进 36:30.00 秒（百米配速 2:26）")
+        XCTAssertEqual(byID["stroke-backstroke-200-gold"]?.detail, "200 米仰泳游进 3:00.00 秒（百米配速 1:30）")
+        XCTAssertEqual(byID["stroke-butterfly-100-gold"]?.detail, "100 米蝶泳游进 1:13.00 秒（百米配速 1:13）")
     }
 
     func testBadgeFormsSpreadAcrossCatalog() {
@@ -334,12 +410,13 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertEqual(byID["single-1k"]?.form, byID["single-3k"]?.form)
         XCTAssertEqual(byID["total-100k"]?.form, byID["total-1000k"]?.form)
         XCTAssertEqual(byID["streak-4"]?.form, byID["streak-26"]?.form)
-        // 四枚泳姿专项各用一种异形轮廓，不重样
+        // 四式泳姿竞速各用一种异形轮廓，不重样；同一泳姿的各项目沿用同一种
         let strokeForms = Set(
-            ["stroke-freestyle", "stroke-breaststroke", "stroke-backstroke", "stroke-butterfly"]
+            ["stroke-freestyle-50-bronze", "stroke-breaststroke-100-bronze", "stroke-backstroke-100-bronze", "stroke-butterfly-100-bronze"]
                 .compactMap { byID[$0]?.form }
         )
         XCTAssertEqual(strokeForms, [.roundShield, .tile, .pentagon, .deltaShield])
+        XCTAssertEqual(byID["stroke-freestyle-1500-gold"]?.form, byID["stroke-freestyle-50-bronze"]?.form)
     }
 
     func testMetalTiersAndStrokeGlyphs() {
@@ -351,6 +428,11 @@ final class AchievementCalculatorTests: XCTestCase {
         ] {
             XCTAssertEqual(ids.compactMap { byID[$0]?.metal }, [.bronze, .silver, .gold])
         }
+        // 泳姿竞速每个项目三枚铜 → 银 → 金
+        XCTAssertEqual(
+            ["stroke-freestyle-50-bronze", "stroke-freestyle-50-silver", "stroke-freestyle-50-gold"].compactMap { byID[$0]?.metal },
+            [.bronze, .silver, .gold]
+        )
         // 累计里程 100 → 1,000 公里共 10 档：前 3 铜、中 3 银、后 4 金
         let totals = (1...10).compactMap { byID["total-\($0 * 100)k"] }
         XCTAssertEqual(totals.count, 10)
@@ -365,11 +447,11 @@ final class AchievementCalculatorTests: XCTestCase {
         for id in ["first-swim", "first-pb", "pb-10", "all-distances", "strokes-all", "open-water-first", "strait-english", "early-bird"] {
             XCTAssertNil(byID[id]?.metal, id)
         }
-        // 四式泳姿专项用英文双行字标
-        XCTAssertEqual(byID["stroke-freestyle"]?.emblem, .glyph(.freestyle))
-        XCTAssertEqual(byID["stroke-breaststroke"]?.emblem, .glyph(.breaststroke))
-        XCTAssertEqual(byID["stroke-backstroke"]?.emblem, .glyph(.backstroke))
-        XCTAssertEqual(byID["stroke-butterfly"]?.emblem, .glyph(.butterfly))
+        // 泳姿竞速用英文双行字标 + 项目距离
+        XCTAssertEqual(byID["stroke-freestyle-50-gold"]?.emblem, .glyph(.freestyle, distance: 50))
+        XCTAssertEqual(byID["stroke-breaststroke-200-silver"]?.emblem, .glyph(.breaststroke, distance: 200))
+        XCTAssertEqual(byID["stroke-backstroke-100-bronze"]?.emblem, .glyph(.backstroke, distance: 100))
+        XCTAssertEqual(byID["stroke-butterfly-200-gold"]?.emblem, .glyph(.butterfly, distance: 200))
         XCTAssertNil(AchievementCalculator.monthlyBadge(year: 2026, month: 12).metal)
     }
 
@@ -391,13 +473,13 @@ final class AchievementCalculatorTests: XCTestCase {
         for (id, name) in symbols {
             XCTAssertEqual(byID[id]?.emblem, .symbol(name), id)
         }
-        // 四式泳姿专项的 SF Symbols 没有，走英文双行字标
-        for id in ["stroke-freestyle", "stroke-breaststroke", "stroke-backstroke", "stroke-butterfly"] {
+        // 四式泳姿竞速的 SF Symbols 没有，走英文双行字标 + 距离
+        for id in ["stroke-freestyle-50-gold", "stroke-breaststroke-100-silver", "stroke-backstroke-200-gold", "stroke-butterfly-100-bronze"] {
             guard case .glyph = byID[id]?.emblem else {
                 return XCTFail("\(id) 应为泳姿字标")
             }
         }
-        // 泳姿全能是一笔画五芒星手绘线条
+        // 全能泳士是一笔画五芒星手绘线条
         XCTAssertEqual(byID["strokes-all"]?.emblem, .mark(.oneStrokeStar))
     }
 
@@ -405,7 +487,7 @@ final class AchievementCalculatorTests: XCTestCase {
         // 空数据：六个分组都在（月度列全年 12 个月），全部未获得
         let emptySections = AchievementCalculator.sections(for: [], now: date(2026, 12, 31), calendar: calendar)
         XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .stroke, .streak, .special, .monthly])
-        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 5, 3, 4, 12])
+        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 37, 3, 4, 12])
         XCTAssertTrue(AchievementCalculator.earnedBadges(in: emptySections).isEmpty)
 
         let workouts = [

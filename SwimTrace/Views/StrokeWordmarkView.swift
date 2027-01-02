@@ -1,17 +1,25 @@
 import SwiftUI
 
-/// 泳姿徽标：泳姿英文名排成双行字标（窄体特粗斜体 + 压紧行距），替代早期自绘泳者图案
+/// 泳姿徽标：泳姿英文名排成双行字标（窄体特粗斜体 + 压紧行距），下方刻奥运项目距离 "50M"
 struct StrokeWordmarkView: View {
     let glyph: BadgeGlyph
+    /// 奥运项目距离（米）
+    let distance: Int
     /// 徽章边长：字号与行距按它等比缩放
     let size: CGFloat
 
     var body: some View {
         let lines = glyph.wordmarkLines
         let fontSize = size * 0.20 * glyph.wordmarkScale
-        VStack(spacing: -fontSize * 0.50) {
-            text(lines.top, fontSize: fontSize)
-            text(lines.bottom, fontSize: fontSize)
+        VStack(spacing: size * 0.03) {
+            VStack(spacing: -fontSize * 0.50) {
+                text(lines.top, fontSize: fontSize)
+                text(lines.bottom, fontSize: fontSize)
+            }
+            Text("\(distance)M")
+                .font(.custom("AvenirNextCondensed-HeavyItalic", fixedSize: size * 0.155))
+                .kerning(size * 0.008)
+                .fixedSize()
         }
         .frame(width: size, height: size)
     }

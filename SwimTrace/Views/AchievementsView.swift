@@ -15,28 +15,37 @@ struct AchievementsView: View {
 
     var body: some View {
         let sections = sections
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                summaryCard(sections)
-                ForEach(sections) { section in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(section.category.title)
-                            .font(.title3.weight(.bold))
-                            .padding(.horizontal, 4)
-                        LazyVGrid(columns: columns, spacing: 18) {
-                            ForEach(section.statuses) { status in
-                                BadgeCell(status: status) {
-                                    selected = status
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    summaryCard(sections)
+                    ForEach(sections) { section in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(section.category.title)
+                                .font(.title3.weight(.bold))
+                                .padding(.horizontal, 4)
+                            LazyVGrid(columns: columns, spacing: 18) {
+                                ForEach(section.statuses) { status in
+                                    BadgeCell(status: status) {
+                                        selected = status
+                                    }
                                 }
                             }
+                            .cardStyle()
                         }
-                        .cardStyle()
+                        .id(section.category.title)
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .onAppear {
+                guard let title = DebugLaunch.achievementsCategory else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    proxy.scrollTo(title, anchor: .top)
+                }
+            }
         }
         .background(Theme.background)
         .navigationTitle("成就徽章")

@@ -86,6 +86,11 @@ enum DebugLaunch {
         value(after: "-achievementDetail")
     }
 
+    /// 配合 -achievements：滚到该分组标题（如「泳姿」），截屏看列表下半部用
+    static var achievementsCategory: String? {
+        value(after: "-achievementsCategory")
+    }
+
     /// 徽章详情页的初始翻转角（度），截图看背面 / 侧转用
     static var badgeYaw: Double? {
         value(after: "-badgeYaw").flatMap(Double.init)

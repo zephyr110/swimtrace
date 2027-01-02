@@ -127,8 +127,8 @@ struct BadgeMedalView: View {
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
                 .padding(.horizontal, size * 0.12)
-        case .glyph(let glyph):
-            StrokeWordmarkView(glyph: glyph, size: size)
+        case .glyph(let glyph, let distance):
+            StrokeWordmarkView(glyph: glyph, distance: distance, size: size)
         case .mark(let mark):
             BadgeMarkView(mark: mark, size: size)
         }
@@ -647,7 +647,8 @@ extension BadgeForm {
         case .pentagon:
             FormMetrics(innerScale: 0.88, anchor: UnitPoint(x: 0.5, y: 0.50), emblemOffset: CGSize(width: 0, height: 0.05), emblemScale: 0.98, waveBaselines: (0.60, 0.72))
         case .deltaShield:
-            FormMetrics(innerScale: 0.88, anchor: UnitPoint(x: 0.5, y: 0.46), emblemOffset: CGSize(width: 0, height: -0.03), emblemScale: 0.98, waveBaselines: (0.60, 0.72))
+            // 下尖三角形：三行字标（含距离行）要落在收窄之前，上移并缩一圈
+            FormMetrics(innerScale: 0.88, anchor: UnitPoint(x: 0.5, y: 0.46), emblemOffset: CGSize(width: 0, height: -0.075), emblemScale: 0.86, waveBaselines: (0.60, 0.72))
         }
     }
 

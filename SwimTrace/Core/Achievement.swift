@@ -23,6 +23,15 @@ enum BadgeForm: String {
 /// 奖牌金属档：同系列按成就等级升档，由低到高 = 铜 / 银 / 金
 enum BadgeMetal: String {
     case bronze, silver, gold
+
+    /// 徽章名里的奖牌称谓
+    var medalName: String {
+        switch self {
+        case .bronze: "铜牌"
+        case .silver: "银牌"
+        case .gold: "金牌"
+        }
+    }
 }
 
 /// 泳姿徽标（SF Symbols 没有分泳姿的符号，视图层把泳姿英文名排成双行艺术字）
@@ -60,11 +69,12 @@ enum BadgeCategory: String, CaseIterable, Identifiable {
 
 /// 一枚徽章的定义（不含获得状态）
 struct AchievementBadge: Identifiable, Hashable {
-    /// 奖牌正中的徽标：图标、紧凑文字（如 "1K"、"12月"）、自绘泳姿徽标或手绘线条
+    /// 奖牌正中的徽标：图标、紧凑文字（如 "1K"、"12月"）、泳姿字标 + 项目距离或手绘线条
     enum Emblem: Hashable {
         case symbol(String)
         case text(String)
-        case glyph(BadgeGlyph)
+        /// 泳姿英文双行字标 + 奥运项目距离（米）
+        case glyph(BadgeGlyph, distance: Int)
         case mark(BadgeMark)
     }
 
@@ -124,13 +134,12 @@ enum AchievementCalculator {
             // 纪录：三角 = 刷新新高，菱形 = 纪录收割，盾形 = 制霸
             AchievementBadge(id: "first-pb", category: .record, name: "破纪录", detail: "首次刷新任意距离的个人最速", emblem: .symbol("bolt.fill"), tint: .yellow, form: .triangle),
             AchievementBadge(id: "pb-10", category: .record, name: "纪录收割者", detail: "累计刷新个人最速 10 次", emblem: .symbol("crown.fill"), tint: .red, form: .diamond),
-            AchievementBadge(id: "all-distances", category: .record, name: "全距离制霸", detail: "10 个标准距离全部取得成绩", emblem: .symbol("checkmark"), tint: .green, form: .shield),
-            // 泳姿：四式专项各用一种异形轮廓（圆形盾 / 瓦片 / 五边形 / 三角盾）+ 英文双行字标；全能用符号
-            AchievementBadge(id: "stroke-freestyle", category: .stroke, name: "自由泳健将", detail: "累计自由泳游满 5,000 米", emblem: .glyph(.freestyle), tint: .blue, form: .roundShield),
-            AchievementBadge(id: "stroke-breaststroke", category: .stroke, name: "蛙泳健将", detail: "累计蛙泳游满 2,000 米", emblem: .glyph(.breaststroke), tint: .green, form: .tile),
-            AchievementBadge(id: "stroke-backstroke", category: .stroke, name: "仰泳健将", detail: "累计仰泳游满 1,000 米", emblem: .glyph(.backstroke), tint: .violet, form: .pentagon),
-            AchievementBadge(id: "stroke-butterfly", category: .stroke, name: "蝶泳健将", detail: "累计蝶泳游满 500 米", emblem: .glyph(.butterfly), tint: .pink, form: .deltaShield),
-            AchievementBadge(id: "strokes-all", category: .stroke, name: "泳姿全能", detail: "五种泳姿各完成至少一次训练", emblem: .mark(.oneStrokeStar), tint: .gold, form: .diamond),
+            AchievementBadge(id: "all-distances", category: .record, name: "全距离制霸", detail: "10 个标准距离全部取得成绩", emblem: .symbol("checkmark"), tint: .green, form: .shield)
+        ]
+        // 泳姿：四式竞速按奥运距离 × 铜 / 银 / 金分档（轮廓与主色沿用四式异形）+ 全能泳士
+        + strokePaceBadges
+        + [
+            AchievementBadge(id: "strokes-all", category: .stroke, name: "全能泳士", detail: "五种泳姿各完成至少一次训练", emblem: .mark(.oneStrokeStar), tint: .gold, form: .diamond),
             // 连续：档位同里程碑，铜 → 银 → 金
             AchievementBadge(id: "streak-4", category: .streak, name: "坚持四周", detail: "连续 4 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .orange, form: .circle, metal: .bronze),
             AchievementBadge(id: "streak-12", category: .streak, name: "坚持一季", detail: "连续 12 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .red, form: .circle, metal: .silver),
@@ -164,6 +173,101 @@ enum AchievementCalculator {
         let names = ["百", "二百", "三百", "四百", "五百", "六百", "七百", "八百", "九百", "千"]
         return names[step - 1]
     }
+
+    /// 泳姿竞速系列：四式各一种异形轮廓、主色与英文双行字标（沿用旧泳姿徽章的视觉）
+    private struct StrokePaceSeries {
+        let stroke: SwimStroke
+        let glyph: BadgeGlyph
+        let form: BadgeForm
+        let tint: BadgeTint
+        let events: [StrokePaceEvent]
+    }
+
+    /// 一个奥运项目的铜 / 银 / 金门槛（秒）
+    private struct StrokePaceEvent: Hashable {
+        let distanceMeters: Int
+        let bronze: Double
+        let silver: Double
+        let gold: Double
+
+        func threshold(for metal: BadgeMetal) -> Double {
+            switch metal {
+            case .bronze: bronze
+            case .silver: silver
+            case .gold: gold
+            }
+        }
+    }
+
+    /// 门槛换算：金 = 男子 50 米池三级运动员（2025 等级标准），银 = 成人男子金海豚，铜 = 银海豚。
+    /// 50 / 100 米三档都有原值；200 米以上与蝶泳的业余档按三级在相邻距离的配速衰减比推算，取整到 5 秒。
+    private static let strokePaceSeries: [StrokePaceSeries] = [
+        StrokePaceSeries(stroke: .freestyle, glyph: .freestyle, form: .roundShield, tint: .blue, events: [
+            StrokePaceEvent(distanceMeters: 50, bronze: 55, silver: 40, gold: 32),
+            StrokePaceEvent(distanceMeters: 100, bronze: 118, silver: 100, gold: 70),
+            StrokePaceEvent(distanceMeters: 200, bronze: 255, silver: 215, gold: 152),
+            StrokePaceEvent(distanceMeters: 400, bronze: 555, silver: 470, gold: 328),
+            StrokePaceEvent(distanceMeters: 800, bronze: 1140, silver: 965, gold: 675),
+            StrokePaceEvent(distanceMeters: 1500, bronze: 2190, silver: 1855, gold: 1300)
+        ]),
+        StrokePaceSeries(stroke: .breaststroke, glyph: .breaststroke, form: .tile, tint: .green, events: [
+            StrokePaceEvent(distanceMeters: 100, bronze: 125, silver: 110, gold: 85),
+            StrokePaceEvent(distanceMeters: 200, bronze: 275, silver: 240, gold: 187)
+        ]),
+        StrokePaceSeries(stroke: .backstroke, glyph: .backstroke, form: .pentagon, tint: .violet, events: [
+            StrokePaceEvent(distanceMeters: 100, bronze: 122, silver: 110, gold: 82),
+            StrokePaceEvent(distanceMeters: 200, bronze: 270, silver: 240, gold: 180)
+        ]),
+        StrokePaceSeries(stroke: .butterfly, glyph: .butterfly, form: .deltaShield, tint: .pink, events: [
+            StrokePaceEvent(distanceMeters: 100, bronze: 125, silver: 110, gold: 73),
+            StrokePaceEvent(distanceMeters: 200, bronze: 280, silver: 245, gold: 164)
+        ])
+    ]
+
+    /// 泳姿竞速徽章（36 枚）：逐项目、逐档（铜 → 银 → 金）展开
+    private static let strokePaceBadges: [AchievementBadge] = strokePaceSeries.flatMap { series in
+        series.events.flatMap { event in
+            [BadgeMetal.bronze, .silver, .gold].map { metal in
+                let threshold = event.threshold(for: metal)
+                let pace = threshold / Double(event.distanceMeters) * 100
+                return AchievementBadge(
+                    id: strokePaceID(series.stroke, distance: event.distanceMeters, metal: metal),
+                    category: .stroke,
+                    name: "\(series.stroke.displayName) \(event.distanceMeters) 米\(metal.medalName)",
+                    detail: "\(event.distanceMeters) 米\(series.stroke.displayName)游进 \(SwimFormat.raceTime(threshold)) 秒（百米配速 \(SwimFormat.pace(pace))）",
+                    emblem: .glyph(series.glyph, distance: event.distanceMeters),
+                    tint: series.tint,
+                    form: series.form,
+                    metal: metal
+                )
+            }
+        }
+    }
+
+    /// 泳姿竞速徽章 id：stroke-<泳姿>-<距离>-<金属>
+    private static func strokePaceID(_ stroke: SwimStroke, distance: Int, metal: BadgeMetal) -> String {
+        "stroke-\(stroke.rawValue)-\(distance)-\(metal.rawValue)"
+    }
+
+    /// 泳姿竞速徽章 id → 判定条件（泳姿、项目与门槛）
+    private struct StrokePaceTarget {
+        let stroke: SwimStroke
+        let event: StrokePaceEvent
+        let threshold: Double
+    }
+
+    private static let strokePaceTargets: [String: StrokePaceTarget] = {
+        var targets: [String: StrokePaceTarget] = [:]
+        for series in strokePaceSeries {
+            for event in series.events {
+                for metal in [BadgeMetal.bronze, .silver, .gold] {
+                    let id = strokePaceID(series.stroke, distance: event.distanceMeters, metal: metal)
+                    targets[id] = StrokePaceTarget(stroke: series.stroke, event: event, threshold: event.threshold(for: metal))
+                }
+            }
+        }
+        return targets
+    }()
 
     private static let orderedCategories: [BadgeCategory] = [.milestone, .record, .stroke, .streak, .special]
 
@@ -281,15 +385,6 @@ enum AchievementCalculator {
                 text: "已覆盖 \(firstDates.count) / \(distances.count) 个距离"
             )
 
-        case "stroke-freestyle":
-            return strokeCumulative(badge, stroke: .freestyle, threshold: 5_000, context: context)
-        case "stroke-breaststroke":
-            return strokeCumulative(badge, stroke: .breaststroke, threshold: 2_000, context: context)
-        case "stroke-backstroke":
-            return strokeCumulative(badge, stroke: .backstroke, threshold: 1_000, context: context)
-        case "stroke-butterfly":
-            return strokeCumulative(badge, stroke: .butterfly, threshold: 500, context: context)
-
         case "strokes-all":
             let strokes = SwimStroke.classicStrokes
             let firstDates = strokes.compactMap { stroke in
@@ -324,6 +419,9 @@ enum AchievementCalculator {
             // 累计里程里程碑：id 里的公里数即阈值（total-100k → 100,000 米）
             if let threshold = cumulativeThreshold(for: badge.id) {
                 return cumulative(badge, threshold: threshold, context: context)
+            }
+            if let target = strokePaceTargets[badge.id] {
+                return strokePace(badge, target: target, context: context)
             }
             return locked(badge, progress: nil, text: nil)
         }
@@ -399,25 +497,21 @@ enum AchievementCalculator {
         )
     }
 
-    /// 泳姿专项：包含该泳姿的训练都计入，混合泳不计入
-    private static func strokeCumulative(
-        _ badge: AchievementBadge,
-        stroke: SwimStroke,
-        threshold: Int,
-        context: Context
-    ) -> BadgeStatus {
-        var sum = 0
-        for workout in context.sorted where workout.allStrokes.contains(stroke) {
-            sum += workout.distanceMeters
-            if sum >= threshold {
+    /// 泳姿竞速：只看单一泳姿训练在该距离的最快成绩（混合泳、公开水域不计）；
+    /// 分段成绩走滚动窗口，无分段需总距离恰好等于项目距离
+    private static func strokePace(_ badge: AchievementBadge, target: StrokePaceTarget, context: Context) -> BadgeStatus {
+        var best: Double?
+        for workout in context.sorted where workout.allStrokes == [target.stroke] {
+            guard let time = PersonalBestCalculator.bestEffort(for: target.event.distanceMeters, in: workout) else { continue }
+            if time <= target.threshold {
                 return earned(badge, at: workout.date)
             }
+            best = min(best ?? .greatestFiniteMagnitude, time)
         }
-        return locked(
-            badge,
-            progress: Double(sum) / Double(threshold),
-            text: "\(SwimFormat.meters(sum)) / \(SwimFormat.meters(threshold)) 米"
-        )
+        guard let best else {
+            return locked(badge, progress: 0, text: "尚无成绩")
+        }
+        return locked(badge, progress: target.threshold / best, text: "最佳 \(SwimFormat.raceTime(best)) 秒")
     }
 
     private static func streak(_ badge: AchievementBadge, threshold: Int, context: Context) -> BadgeStatus {
