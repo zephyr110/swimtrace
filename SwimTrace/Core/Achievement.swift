@@ -18,6 +18,18 @@ enum BadgeForm: String {
     case tile
     case pentagon
     case deltaShield
+    /// 累计里程银段（400K–600K）：正八边形
+    case octagon
+    /// 累计里程金段（700K–1000K）：12 瓣花边圆
+    case rosette
+}
+
+/// 徽章内芯的点缀元素（与徽标同色金属，随轮廓一起走）
+enum BadgeAccent: String {
+    /// 同心双圆环刻纹
+    case rings
+    /// 底部燕尾飘带横幅
+    case ribbon
 }
 
 /// 奖牌金属档：同系列按成就等级升档，由低到高 = 铜 / 银 / 金
@@ -90,6 +102,8 @@ struct AchievementBadge: Identifiable, Hashable {
     let form: BadgeForm
     /// 等级递进的系列徽章按档位取铜 / 银 / 金；独立徽章为 nil，沿用 tint
     var metal: BadgeMetal? = nil
+    /// 内芯点缀（累计里程按金属段：铜同心圆环、金飘带）；nil 为纯徽标
+    var accent: BadgeAccent? = nil
 
     /// 月度挑战徽章的年份与月份（id 形如 "monthly-2026-12"）；其他徽章为 nil
     var monthlyYearMonth: (year: Int, month: Int)? {
@@ -155,11 +169,14 @@ enum AchievementCalculator {
             AchievementBadge(id: "early-bird", category: .special, name: "晨泳者", detail: "在早上 7 点前开始一次训练", emblem: .symbol("sunrise.fill"), tint: .yellow, form: .triangle)
         ]
 
-    /// 累计里程里程碑：100 → 1,000 公里每 100 公里一档；前 3 档铜、中 3 档银、后 4 档金
+    /// 累计里程里程碑：100 → 1,000 公里每 100 公里一档；前 3 档铜、中 3 档银、后 4 档金，
+    /// 外形随段换：铜圆形配同心圆环、银八边形、金花边圆配飘带
     private static let cumulativeMilestones: [AchievementBadge] = (1...10).map { step in
         let km = step * 100
         let metal: BadgeMetal = step <= 3 ? .bronze : step <= 6 ? .silver : .gold
         let tint: BadgeTint = step <= 3 ? .teal : step <= 6 ? .pink : .gold
+        let form: BadgeForm = step <= 3 ? .circle : step <= 6 ? .octagon : .rosette
+        let accent: BadgeAccent? = step <= 3 ? .rings : step <= 6 ? nil : .ribbon
         return AchievementBadge(
             id: "total-\(km)k",
             category: .milestone,
@@ -167,8 +184,9 @@ enum AchievementCalculator {
             detail: "累计游泳满 \(SwimFormat.meters(km * 1_000)) 米",
             emblem: .text("\(km)K"),
             tint: tint,
-            form: .circle,
-            metal: metal
+            form: form,
+            metal: metal,
+            accent: accent
         )
     }
 

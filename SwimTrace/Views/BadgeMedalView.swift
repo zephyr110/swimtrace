@@ -116,6 +116,18 @@ struct BadgeMedalView: View {
 
     @ViewBuilder
     private var emblemShape: some View {
+        ZStack {
+            if let accent = badge.accent {
+                BadgeAccentView(accent: accent, size: size)
+            }
+            emblemCore
+                // 飘带占内芯下部，徽标上提让位
+                .offset(y: badge.accent == .ribbon ? -size * 0.075 : 0)
+        }
+    }
+
+    @ViewBuilder
+    private var emblemCore: some View {
         switch badge.emblem {
         case .symbol(let name):
             Image(systemName: name)
@@ -589,6 +601,12 @@ extension BadgeForm {
         case .deltaShield:
             // 下尖三角形：三行字标（含距离行）要落在收窄之前，上移并缩一圈
             FormMetrics(innerScale: 0.88, anchor: UnitPoint(x: 0.5, y: 0.46), emblemOffset: CGSize(width: 0, height: -0.075), emblemScale: 0.86, waveBaselines: (0.60, 0.72))
+        case .octagon:
+            // 内缩比圆多让一点：方角缩到 0.90 后仍贴得住八条边
+            FormMetrics(innerScale: 0.90, anchor: .center, emblemOffset: .zero, emblemScale: 1, waveBaselines: (0.60, 0.72))
+        case .rosette:
+            // 花边内缩后瓣谷留出的环宽与圆一致
+            FormMetrics(innerScale: 0.90, anchor: .center, emblemOffset: .zero, emblemScale: 1, waveBaselines: (0.60, 0.72))
         }
     }
 
@@ -614,6 +632,10 @@ extension BadgeForm {
             AnyShape(RoundedPolygon(points: Self.pentagonPoints, corner: Self.pentagonCorner))
         case .deltaShield:
             AnyShape(DeltaShieldShape())
+        case .octagon:
+            AnyShape(RoundedPolygon(points: Self.octagonPoints, corner: 0.085))
+        case .rosette:
+            AnyShape(ScallopShape(petals: 12, depth: 0.06))
         }
     }
 
@@ -653,6 +675,87 @@ extension BadgeForm {
     ]
 
     fileprivate static let pentagonCorner: CGFloat = 0.095
+
+    /// 正八边形：外接圆半径 0.47，四个正方向各一条平边（22.5° + 45°·k 取点）
+    private static let octagonPoints: [CGPoint] = [
+        CGPoint(x: 0.934, y: 0.680),
+        CGPoint(x: 0.680, y: 0.934),
+        CGPoint(x: 0.320, y: 0.934),
+        CGPoint(x: 0.066, y: 0.680),
+        CGPoint(x: 0.066, y: 0.320),
+        CGPoint(x: 0.320, y: 0.066),
+        CGPoint(x: 0.680, y: 0.066),
+        CGPoint(x: 0.934, y: 0.320)
+    ]
+}
+
+/// 花边圆：半径随角度余弦起伏的 12 瓣齿缘（全周光滑、无拐角），瓣顶朝正上方
+private struct ScallopShape: Shape {
+    var petals = 12
+    /// 瓣谷相对瓣顶的半径落差（占外接半径）
+    var depth: CGFloat = 0.06
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = min(rect.width, rect.height) / 2
+        let samples = petals * 12
+        var path = Path()
+        for i in 0..<samples {
+            let angle = 2 * .pi * CGFloat(i) / CGFloat(samples) - .pi / 2
+            let r = radius * (1 - depth + depth * cos(CGFloat(petals) * (angle + .pi / 2)))
+            let point = CGPoint(x: center.x + r * cos(angle), y: center.y + r * sin(angle))
+            if i == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 内芯点缀：同心双圆环刻纹 / 底部燕尾飘带横幅；填色走前景样式，与徽标共用金属渐变
+private struct BadgeAccentView: View {
+    let accent: BadgeAccent
+    let size: CGFloat
+
+    var body: some View {
+        switch accent {
+        case .rings:
+            ZStack {
+                Circle()
+                    .stroke(.foreground, lineWidth: size * 0.013)
+                    .frame(width: size * 0.80, height: size * 0.80)
+                Circle()
+                    .stroke(.foreground, lineWidth: size * 0.013)
+                    .frame(width: size * 0.64, height: size * 0.64)
+            }
+        case .ribbon:
+            RibbonBannerShape()
+                .fill()
+                .frame(width: size * 0.54, height: size * 0.15)
+                .offset(y: size * 0.17)
+        }
+    }
+}
+
+/// 飘带横幅：横带两端各剪一个燕尾缺口
+private struct RibbonBannerShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        var path = Path()
+        path.move(to: p(0, 0))
+        path.addLine(to: p(1, 0))
+        path.addLine(to: p(0.82, 0.5))
+        path.addLine(to: p(1, 1))
+        path.addLine(to: p(0, 1))
+        path.addLine(to: p(0.18, 0.5))
+        path.closeSubpath()
+        return path
+    }
 }
 
 /// 圆形盾：上半圆 + 两侧弧边收到底部尖角（仰泳徽章轮廓）

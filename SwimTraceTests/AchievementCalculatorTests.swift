@@ -458,13 +458,26 @@ final class AchievementCalculatorTests: XCTestCase {
 
     func testBadgeFormsSpreadAcrossCatalog() {
         let forms = Set(AchievementCalculator.catalog.map(\.form))
-        XCTAssertEqual(forms, Set([.circle, .roundedRect, .triangle, .shield, .diamond, .roundShield, .tile, .pentagon, .deltaShield]))
+        XCTAssertEqual(forms, Set([.circle, .roundedRect, .triangle, .shield, .diamond, .roundShield, .tile, .pentagon, .deltaShield, .octagon, .rosette]))
         XCTAssertEqual(AchievementCalculator.monthlyBadge(year: 2026, month: 12).form, .hexagon)
-        // 同一等级系列共用一种轮廓
+        // 同一等级系列共用一种轮廓；累计里程按金属段换三种外形
         let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
         XCTAssertEqual(byID["single-1k"]?.form, byID["single-3k"]?.form)
-        XCTAssertEqual(byID["total-100k"]?.form, byID["total-1000k"]?.form)
         XCTAssertEqual(byID["streak-4"]?.form, byID["streak-26"]?.form)
+        let totalForms = (1...10).compactMap { byID["total-\($0 * 100)k"]?.form }
+        XCTAssertEqual(
+            totalForms,
+            Array(repeating: BadgeForm.circle, count: 3)
+                + Array(repeating: .octagon, count: 3)
+                + Array(repeating: .rosette, count: 4)
+        )
+        // 点缀随段：铜同心圆环、银无、金飘带
+        let totalAccents = (1...10).map { byID["total-\($0 * 100)k"]?.accent }
+        XCTAssertEqual(totalAccents, [.rings, .rings, .rings, nil, nil, nil, .ribbon, .ribbon, .ribbon, .ribbon])
+        // 只有累计里程带点缀
+        let accented = AchievementCalculator.catalog.filter { $0.accent != nil }.map(\.id)
+        XCTAssertEqual(accented.count, 7)
+        XCTAssertTrue(accented.allSatisfy { $0.hasPrefix("total-") })
         // 四式泳姿竞速各用一种异形轮廓，不重样；同一泳姿的各项目沿用同一种
         let strokeForms = Set(
             ["stroke-freestyle-50-bronze", "stroke-breaststroke-100-bronze", "stroke-backstroke-100-bronze", "stroke-butterfly-100-bronze"]

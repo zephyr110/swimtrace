@@ -461,6 +461,8 @@ private extension BadgeForm {
         case .tile: (0.92, 0)
         case .pentagon: (0.86, 0.05)
         case .deltaShield: (0.80, -0.04)
+        case .octagon: (0.92, 0)
+        case .rosette: (0.90, 0)
         }
     }
 }
