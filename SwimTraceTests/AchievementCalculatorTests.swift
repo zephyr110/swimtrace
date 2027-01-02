@@ -204,7 +204,8 @@ final class AchievementCalculatorTests: XCTestCase {
         ]
         let sections = AchievementCalculator.sections(for: workouts, now: date(2026, 12, 20), calendar: calendar)
         let monthly = sections.first { $0.category == .monthly }?.statuses ?? []
-        XCTAssertEqual(monthly.map(\.id), ["monthly-2026-12", "monthly-2026-11", "monthly-2026-10"])
+        // 全年 12 个月全列（新到旧），没训练的月份也在
+        XCTAssertEqual(monthly.map(\.id), (1...12).reversed().map { String(format: "monthly-2026-%02d", $0) })
         let byID = Dictionary(uniqueKeysWithValues: monthly.map { ($0.id, $0) })
         XCTAssertEqual(byID["monthly-2026-12"]?.earnedDate, date(2026, 12, 1))
         XCTAssertEqual(byID["monthly-2026-12"]?.badge.name, "12 月挑战")
@@ -213,6 +214,29 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertNil(byID["monthly-2026-10"]?.earnedDate)
         XCTAssertEqual(byID["monthly-2026-10"]?.progress ?? 0, 0.7, accuracy: 0.0001)
         XCTAssertEqual(byID["monthly-2026-10"]?.progressText, "7,000 / 10,000 米")
+        XCTAssertNil(byID["monthly-2026-09"]?.earnedDate)
+        XCTAssertEqual(byID["monthly-2026-09"]?.progress, 0)
+        XCTAssertEqual(byID["monthly-2026-09"]?.progressText, "0 / 10,000 米")
+    }
+
+    func testMonthlyListsFullYearsFromEarliestWorkout() {
+        // 最早训练在 2025 年：2026、2025 两年各 12 个月；6 月之后是未来月份，只标未解锁
+        let workouts = [
+            snap(date(2025, 3, 10), distance: 12_000),
+            snap(date(2026, 6, 5), distance: 4_000)
+        ]
+        let sections = AchievementCalculator.sections(for: workouts, now: date(2026, 6, 15), calendar: calendar)
+        let monthly = sections.first { $0.category == .monthly }?.statuses ?? []
+        XCTAssertEqual(monthly.count, 24)
+        XCTAssertEqual(monthly.first?.id, "monthly-2026-12")
+        XCTAssertEqual(monthly.last?.id, "monthly-2025-01")
+        let byID = Dictionary(uniqueKeysWithValues: monthly.map { ($0.id, $0) })
+        XCTAssertEqual(byID["monthly-2025-03"]?.earnedDate, date(2025, 3, 10))
+        XCTAssertEqual(byID["monthly-2026-06"]?.progress ?? 0, 0.4, accuracy: 0.0001)
+        // 未来月份：无进度条、无进度文案
+        XCTAssertNil(byID["monthly-2026-12"]?.progress)
+        XCTAssertNil(byID["monthly-2026-12"]?.progressText)
+        XCTAssertNil(byID["monthly-2026-12"]?.earnedDate)
     }
 
     func testMonthlyChallengeMonthBoundariesAndCurrentMonth() {
@@ -223,7 +247,9 @@ final class AchievementCalculatorTests: XCTestCase {
         ]
         let sections = AchievementCalculator.sections(for: workouts, now: date(2026, 12, 5), calendar: calendar)
         let monthly = sections.first { $0.category == .monthly }?.statuses ?? []
-        XCTAssertEqual(monthly.map(\.id), ["monthly-2026-12", "monthly-2026-11", "monthly-2026-10"])
+        XCTAssertEqual(monthly.count, 12)
+        XCTAssertEqual(monthly.first?.id, "monthly-2026-12")
+        XCTAssertEqual(monthly.last?.id, "monthly-2026-01")
         let byID = Dictionary(uniqueKeysWithValues: monthly.map { ($0.id, $0) })
         XCTAssertNil(byID["monthly-2026-11"]?.earnedDate)
         XCTAssertEqual(byID["monthly-2026-11"]?.progressText, "4,000 / 10,000 米")
@@ -344,10 +370,10 @@ final class AchievementCalculatorTests: XCTestCase {
     }
 
     func testSectionsGroupCatalogAndOrderEarnedBadges() {
-        // 空数据：六个分组都在（月度只列当前月），全部未获得
+        // 空数据：六个分组都在（月度列全年 12 个月），全部未获得
         let emptySections = AchievementCalculator.sections(for: [], now: date(2026, 12, 31), calendar: calendar)
         XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .stroke, .streak, .special, .monthly])
-        XCTAssertEqual(emptySections.map { $0.statuses.count }, [7, 3, 5, 3, 3, 1])
+        XCTAssertEqual(emptySections.map { $0.statuses.count }, [7, 3, 5, 3, 3, 12])
         XCTAssertTrue(AchievementCalculator.earnedBadges(in: emptySections).isEmpty)
 
         let workouts = [

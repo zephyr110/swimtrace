@@ -132,7 +132,7 @@ enum AchievementCalculator {
 
     private static let monthlyTints: [BadgeTint] = [.aqua, .green, .orange, .pink, .violet, .blue]
 
-    /// 所有徽章分组状态；月度挑战只列有训练的月份和当前月（新到旧）
+    /// 所有徽章分组状态；月度挑战每年 1–12 月全列（新到旧），最早训练那年起
     static func sections(
         for workouts: [WorkoutSnapshot],
         now: Date = Date(),
@@ -387,37 +387,43 @@ enum AchievementCalculator {
         return nil
     }
 
+    /// 月度挑战：每年 1–12 月全列（新到旧）；已到的月份按实际里程算进度，未到的月份只标未解锁
     private static func monthlyStatuses(context: Context) -> [BadgeStatus] {
         let calendar = context.calendar
-        var monthStarts = Set<Date>()
-        for workout in context.sorted {
-            if let start = calendar.dateInterval(of: .month, for: workout.date)?.start {
-                monthStarts.insert(start)
-            }
-        }
-        if let current = calendar.dateInterval(of: .month, for: context.now)?.start {
-            monthStarts.insert(current)
-        }
-
-        return monthStarts.sorted(by: >).compactMap { start in
-            guard let interval = calendar.dateInterval(of: .month, for: start) else { return nil }
-            let badge = monthlyBadge(
-                year: calendar.component(.year, from: start),
-                month: calendar.component(.month, from: start)
-            )
-            let inMonth = context.sorted.filter { $0.date >= interval.start && $0.date < interval.end }
-            var sum = 0
-            for workout in inMonth {
-                sum += workout.distanceMeters
-                if sum >= monthlyTargetMeters {
-                    return earned(badge, at: workout.date)
+        let nowYear = calendar.component(.year, from: context.now)
+        let nowMonth = calendar.component(.month, from: context.now)
+        let firstYear = context.sorted.first
+            .flatMap { calendar.dateComponents([.year], from: $0.date).year } ?? nowYear
+        var statuses: [BadgeStatus] = []
+        for year in stride(from: nowYear, through: min(firstYear, nowYear), by: -1) {
+            for month in stride(from: 12, through: 1, by: -1) {
+                let badge = monthlyBadge(year: year, month: month)
+                if year == nowYear && month > nowMonth {
+                    statuses.append(locked(badge, progress: nil, text: nil))
+                    continue
+                }
+                guard let start = calendar.date(from: DateComponents(year: year, month: month, day: 1)),
+                      let interval = calendar.dateInterval(of: .month, for: start) else { continue }
+                var sum = 0
+                var earnedDate: Date?
+                for workout in context.sorted where workout.date >= interval.start && workout.date < interval.end {
+                    sum += workout.distanceMeters
+                    if sum >= monthlyTargetMeters {
+                        earnedDate = workout.date
+                        break
+                    }
+                }
+                if let earnedDate {
+                    statuses.append(earned(badge, at: earnedDate))
+                } else {
+                    statuses.append(locked(
+                        badge,
+                        progress: Double(sum) / Double(monthlyTargetMeters),
+                        text: "\(SwimFormat.meters(sum)) / \(SwimFormat.meters(monthlyTargetMeters)) 米"
+                    ))
                 }
             }
-            return locked(
-                badge,
-                progress: Double(sum) / Double(monthlyTargetMeters),
-                text: "\(SwimFormat.meters(sum)) / \(SwimFormat.meters(monthlyTargetMeters)) 米"
-            )
         }
+        return statuses
     }
 }
