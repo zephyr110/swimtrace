@@ -94,6 +94,8 @@ targets:
         CFBundleDevelopmentRegion: zh-Hans
         CFBundleShortVersionString: "1.0"
         CFBundleVersion: "1"
+        # 背景写死纯黑，浅色系统下 .primary/.secondary 会翻成黑字，必须锁深色（同 App）
+        UIUserInterfaceStyle: Dark
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

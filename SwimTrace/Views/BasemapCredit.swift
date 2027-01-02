@@ -5,7 +5,8 @@ struct BasemapCredit: View {
     var body: some View {
         Text("© Esri · © OpenStreetMap")
             .font(.system(size: 8, weight: .medium))
-            .foregroundStyle(.white.opacity(0.4))
+            // 0.4 压在底图上只有约 3.7:1，8pt 小字再亮一档
+            .foregroundStyle(.white.opacity(0.55))
             .accessibilityHidden(true)
     }
 }

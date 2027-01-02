@@ -38,7 +38,7 @@ private struct TodaySummaryWidgetEntryView: View {
                 WidgetEmptyStateContent(title: "今日总结")
             }
         }
-        .containerBackground(for: .widget) { Theme.background }
+        .widgetSurface()
     }
 }
 
@@ -81,7 +81,7 @@ private struct GoalWidgetEntryView: View {
                 WidgetEmptyStateContent(title: emptyTitle)
             }
         }
-        .containerBackground(for: .widget) { Theme.background }
+        .widgetSurface()
     }
 }
 
@@ -109,7 +109,7 @@ private struct MonthCalendarWidgetEntryView: View {
                 WidgetEmptyStateContent(title: "月度概览")
             }
         }
-        .containerBackground(for: .widget) { Theme.background }
+        .widgetSurface()
     }
 }
 
@@ -137,7 +137,7 @@ private struct GoalOverviewWidgetEntryView: View {
                 WidgetEmptyStateContent(title: "目标总览")
             }
         }
-        .containerBackground(for: .widget) { Theme.background }
+        .widgetSurface()
     }
 }
 
@@ -168,11 +168,19 @@ private struct StraitCrossingWidgetEntryView: View {
                 WidgetEmptyStateContent(title: "横渡海峡")
             }
         }
-        .containerBackground(for: .widget) { Theme.background }
+        .widgetSurface()
     }
 
     private func basemap(for model: WidgetRenderModel) -> UIImage? {
         guard let strait = model.straitState?.strait else { return nil }
         return WidgetSnapshotStore.basemapImage(for: strait.id)
+    }
+}
+
+private extension View {
+    /// 小组件统一黑底；SwiftUI 层再锁一次深色，浅色系统下 .primary/.secondary 才不会翻成黑字（扩展的 Info.plist 也锁了）
+    func widgetSurface() -> some View {
+        containerBackground(for: .widget) { Theme.background }
+            .environment(\.colorScheme, .dark)
     }
 }

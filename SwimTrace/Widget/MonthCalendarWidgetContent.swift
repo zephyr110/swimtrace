@@ -4,6 +4,9 @@ import SwiftUI
 struct MonthCalendarWidgetContent: View {
     let model: WidgetRenderModel
 
+    /// 未来日期用比 Theme.tertiaryLabel 亮一档：小组件字号小，0.3 透明度只有 2.2:1
+    private static let futureDay = Color.white.opacity(0.46)
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
@@ -80,9 +83,10 @@ struct MonthCalendarWidgetContent: View {
         return VStack(spacing: compact ? 0 : 1) {
             Text(day.dayNumber > 0 ? "\(day.dayNumber)" : " ")
                 .font(.system(size: compact ? 10.5 : 11.5, weight: isToday ? .bold : .regular).monospacedDigit())
-                .foregroundStyle(isToday ? Theme.accent : (isFuture ? Theme.tertiaryLabel : .primary))
+                .foregroundStyle(isToday ? Theme.accent : (isFuture ? Self.futureDay : .primary))
             Circle()
-                .fill(Theme.accent.opacity(0.3 + 0.7 * ratio))
+                // 最淡的训练点也要过图形 3:1：0.3 起只有约 2:1
+                .fill(Theme.accent.opacity(0.45 + 0.55 * ratio))
                 .frame(width: compact ? 2.5 : 3.5, height: compact ? 2.5 : 3.5)
                 .opacity(day.distanceMeters > 0 ? 1 : 0)
         }

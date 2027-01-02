@@ -100,6 +100,11 @@ enum DebugLaunch {
         value(after: "-widgetGalleryVariant")
     }
 
+    /// 调试图廊初始滚到底部（截屏看最底下的横渡海峡中卡）
+    static var widgetGalleryScrollsToBottom: Bool {
+        ProcessInfo.processInfo.arguments.contains("-widgetGalleryBottom")
+    }
+
     private static func value(after flag: String) -> String? {
         let args = ProcessInfo.processInfo.arguments
         guard let index = args.firstIndex(of: flag), index + 1 < args.count else { return nil }

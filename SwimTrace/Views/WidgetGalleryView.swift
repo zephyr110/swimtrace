@@ -61,6 +61,7 @@ struct WidgetGalleryView: View {
             }
             .padding(16)
         }
+        .defaultScrollAnchor(DebugLaunch.widgetGalleryScrollsToBottom ? .bottom : nil)
         .background(Theme.background)
         .task(id: "\(variant.rawValue)-\(workouts.count)-\(goals.weeklyMeters)-\(goals.monthlyMeters)-\(goals.yearlyMeters)") {
             if variant == .live {
