@@ -56,17 +56,20 @@ final class AchievementCalculatorTests: XCTestCase {
 
     func testCumulativeMilestonesEarnAtCrossing() {
         let workouts = [
-            snap(date(2026, 11, 1), distance: 6000),
-            snap(date(2026, 11, 5), distance: 5000),
-            snap(date(2026, 11, 9), distance: 30000)
+            snap(date(2026, 11, 1), distance: 60_000),
+            snap(date(2026, 11, 5), distance: 50_000),
+            snap(date(2026, 11, 9), distance: 30_000)
         ]
         let s = statuses(workouts, now: date(2026, 12, 31))
-        XCTAssertEqual(s["total-10k"]?.earnedDate, date(2026, 11, 5))
-        // 41,000 < 50,000：未获得但带进度
-        XCTAssertNil(s["total-50k"]?.earnedDate)
-        XCTAssertEqual(s["total-50k"]?.progress ?? 0, 0.82, accuracy: 0.0001)
-        XCTAssertEqual(s["total-50k"]?.progressText, "41,000 / 50,000 米")
-        XCTAssertEqual(s["total-100k"]?.progressText, "41,000 / 100,000 米")
+        // 累计 110,000 米过 100 公里线
+        XCTAssertEqual(s["total-100k"]?.earnedDate, date(2026, 11, 5))
+        XCTAssertEqual(s["total-100k"]?.badge.name, "百公里里程碑")
+        // 140,000 < 200,000：未获得但带进度
+        XCTAssertNil(s["total-200k"]?.earnedDate)
+        XCTAssertEqual(s["total-200k"]?.progress ?? 0, 0.7, accuracy: 0.0001)
+        XCTAssertEqual(s["total-200k"]?.progressText, "140,000 / 200,000 米")
+        XCTAssertEqual(s["total-1000k"]?.progressText, "140,000 / 1,000,000 米")
+        XCTAssertEqual(s["total-1000k"]?.badge.name, "千公里里程碑")
     }
 
     func testLockedSingleDistanceShowsLongestProgress() {
@@ -311,7 +314,7 @@ final class AchievementCalculatorTests: XCTestCase {
         // 同一等级系列共用一种轮廓
         let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
         XCTAssertEqual(byID["single-1k"]?.form, byID["single-3k"]?.form)
-        XCTAssertEqual(byID["total-10k"]?.form, byID["total-100k"]?.form)
+        XCTAssertEqual(byID["total-100k"]?.form, byID["total-1000k"]?.form)
         XCTAssertEqual(byID["streak-4"]?.form, byID["streak-26"]?.form)
         // 四枚泳姿专项各用一种异形轮廓，不重样
         let strokeForms = Set(
@@ -326,11 +329,20 @@ final class AchievementCalculatorTests: XCTestCase {
         // 三个等级递进系列都是铜 → 银 → 金
         for ids in [
             ["single-1k", "single-2k", "single-3k"],
-            ["total-10k", "total-50k", "total-100k"],
             ["streak-4", "streak-12", "streak-26"]
         ] {
             XCTAssertEqual(ids.compactMap { byID[$0]?.metal }, [.bronze, .silver, .gold])
         }
+        // 累计里程 100 → 1,000 公里共 10 档：前 3 铜、中 3 银、后 4 金
+        let totals = (1...10).compactMap { byID["total-\($0 * 100)k"] }
+        XCTAssertEqual(totals.count, 10)
+        XCTAssertEqual(
+            totals.compactMap(\.metal),
+            Array(repeating: BadgeMetal.bronze, count: 3)
+                + Array(repeating: .silver, count: 3)
+                + Array(repeating: .gold, count: 4)
+        )
+        XCTAssertEqual(totals.map(\.emblem), (1...10).map { .text("\($0 * 100)K") })
         // 独立徽章没有金属档
         for id in ["first-swim", "first-pb", "pb-10", "all-distances", "strokes-all", "open-water-first", "strait-english", "early-bird"] {
             XCTAssertNil(byID[id]?.metal, id)
@@ -374,7 +386,7 @@ final class AchievementCalculatorTests: XCTestCase {
         // 空数据：六个分组都在（月度列全年 12 个月），全部未获得
         let emptySections = AchievementCalculator.sections(for: [], now: date(2026, 12, 31), calendar: calendar)
         XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .stroke, .streak, .special, .monthly])
-        XCTAssertEqual(emptySections.map { $0.statuses.count }, [7, 3, 5, 3, 3, 12])
+        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 5, 3, 3, 12])
         XCTAssertTrue(AchievementCalculator.earnedBadges(in: emptySections).isEmpty)
 
         let workouts = [
