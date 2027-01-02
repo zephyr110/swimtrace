@@ -309,10 +309,10 @@ final class AchievementCalculatorTests: XCTestCase {
         for id in ["first-swim", "first-pb", "pb-10", "all-distances", "strokes-all", "open-water-first", "strait-english", "early-bird"] {
             XCTAssertNil(byID[id]?.metal, id)
         }
-        // 四式泳姿专项用自绘动物剪影
-        XCTAssertEqual(byID["stroke-freestyle"]?.emblem, .glyph(.dolphin))
-        XCTAssertEqual(byID["stroke-breaststroke"]?.emblem, .glyph(.frog))
-        XCTAssertEqual(byID["stroke-backstroke"]?.emblem, .glyph(.otter))
+        // 四式泳姿专项用自绘泳姿徽标
+        XCTAssertEqual(byID["stroke-freestyle"]?.emblem, .glyph(.freestyle))
+        XCTAssertEqual(byID["stroke-breaststroke"]?.emblem, .glyph(.breaststroke))
+        XCTAssertEqual(byID["stroke-backstroke"]?.emblem, .glyph(.backstroke))
         XCTAssertEqual(byID["stroke-butterfly"]?.emblem, .glyph(.butterfly))
         XCTAssertNil(AchievementCalculator.monthlyBadge(year: 2026, month: 12).metal)
     }
@@ -335,10 +335,10 @@ final class AchievementCalculatorTests: XCTestCase {
         for (id, name) in symbols {
             XCTAssertEqual(byID[id]?.emblem, .symbol(name), id)
         }
-        // 四式泳姿专项的动物 SF Symbols 没有，走自绘剪影
+        // 四式泳姿专项的 SF Symbols 没有，走自绘徽标
         for id in ["stroke-freestyle", "stroke-breaststroke", "stroke-backstroke", "stroke-butterfly"] {
             guard case .glyph = byID[id]?.emblem else {
-                return XCTFail("\(id) 应为自绘剪影")
+                return XCTFail("\(id) 应为自绘泳姿徽标")
             }
         }
     }

@@ -20,9 +20,9 @@ enum BadgeMetal: String {
     case bronze, silver, gold
 }
 
-/// 自绘动物剪影（SF Symbols 没有海豚 / 海獭 / 青蛙 / 蝴蝶，视图层按 SF Symbols 风格手绘）
+/// 自绘泳姿徽标（SF Symbols 没有分泳姿的符号，视图层按 SF Symbols 的实心人物语汇手绘）
 enum BadgeGlyph: String {
-    case dolphin, butterfly, frog, otter
+    case freestyle, breaststroke, backstroke, butterfly
 }
 
 enum BadgeCategory: String, CaseIterable, Identifiable {
@@ -49,7 +49,7 @@ enum BadgeCategory: String, CaseIterable, Identifiable {
 
 /// 一枚徽章的定义（不含获得状态）
 struct AchievementBadge: Identifiable, Hashable {
-    /// 奖牌正中的徽标：图标、紧凑文字（如 "1K"、"12月"）或自绘动物剪影
+    /// 奖牌正中的徽标：图标、紧凑文字（如 "1K"、"12月"）或自绘泳姿徽标
     enum Emblem: Hashable {
         case symbol(String)
         case text(String)
@@ -112,10 +112,10 @@ enum AchievementCalculator {
         AchievementBadge(id: "first-pb", category: .record, name: "破纪录", detail: "首次刷新任意距离的个人最速", emblem: .symbol("bolt.fill"), tint: .yellow, form: .triangle),
         AchievementBadge(id: "pb-10", category: .record, name: "纪录收割者", detail: "累计刷新个人最速 10 次", emblem: .symbol("crown.fill"), tint: .red, form: .diamond),
         AchievementBadge(id: "all-distances", category: .record, name: "全距离制霸", detail: "10 个标准距离全部取得成绩", emblem: .symbol("checkmark"), tint: .green, form: .shield),
-        // 泳姿：四式专项菱形系列（图标 = 海豚 / 青蛙 / 海獭 / 蝴蝶）+ 全能
-        AchievementBadge(id: "stroke-freestyle", category: .stroke, name: "自由泳健将", detail: "累计自由泳游满 5,000 米", emblem: .glyph(.dolphin), tint: .blue, form: .diamond),
-        AchievementBadge(id: "stroke-breaststroke", category: .stroke, name: "蛙泳健将", detail: "累计蛙泳游满 2,000 米", emblem: .glyph(.frog), tint: .green, form: .diamond),
-        AchievementBadge(id: "stroke-backstroke", category: .stroke, name: "仰泳健将", detail: "累计仰泳游满 1,000 米", emblem: .glyph(.otter), tint: .violet, form: .diamond),
+        // 泳姿：四式专项菱形系列（自绘泳者，同 SF Symbols 的实心人物语汇）+ 全能
+        AchievementBadge(id: "stroke-freestyle", category: .stroke, name: "自由泳健将", detail: "累计自由泳游满 5,000 米", emblem: .glyph(.freestyle), tint: .blue, form: .diamond),
+        AchievementBadge(id: "stroke-breaststroke", category: .stroke, name: "蛙泳健将", detail: "累计蛙泳游满 2,000 米", emblem: .glyph(.breaststroke), tint: .green, form: .diamond),
+        AchievementBadge(id: "stroke-backstroke", category: .stroke, name: "仰泳健将", detail: "累计仰泳游满 1,000 米", emblem: .glyph(.backstroke), tint: .violet, form: .diamond),
         AchievementBadge(id: "stroke-butterfly", category: .stroke, name: "蝶泳健将", detail: "累计蝶泳游满 500 米", emblem: .glyph(.butterfly), tint: .pink, form: .diamond),
         AchievementBadge(id: "strokes-all", category: .stroke, name: "泳姿全能", detail: "五种泳姿各完成至少一次训练", emblem: .symbol("figure.water.fitness"), tint: .gold, form: .diamond),
         // 连续：档位同里程碑，铜 → 银 → 金
