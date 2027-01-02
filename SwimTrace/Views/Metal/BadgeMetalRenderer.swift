@@ -24,42 +24,53 @@ struct BadgeMetalUniforms {
 
 // MARK: - 网格
 
-/// 把 SwiftUI 的徽章轮廓（AnyShape）展平成多段线，挤出成一枚薄币：
-/// 正面微鼓、侧壁一圈、背面平底，法线与 UV 全部现场算
+/// 把 SwiftUI 的徽章轮廓（AnyShape）展平成多段线，挤出成一枚圆角倒边的薄币：
+/// 正面穹顶 → 椭圆倒角绕到外缘中线 → 背面内凹，法线与 UV 全部现场算
 enum BadgeMeshBuilder {
-    /// 半厚（占边长）；与旧 SwiftUI 切片方案的总厚 0.08 一致
-    static let halfThickness: Float = 0.04
-    /// 正面鼓起高度（占边长）
-    static let bulge: Float = 0.045
+    /// 盘面收到轮廓的这个比例，让出的外圈做圆角倒边
+    static let faceScale: Float = 0.93
+    /// 盘沿高度（占边长）：正/背面盘面的 z，倒角从它弧到外缘中线（z = 0）
+    static let edgeZ: Float = 0.030
+    /// 正面穹顶相对盘沿的凸起高度（占边长）
+    static let bulge: Float = 0.055
+    /// 背面凹面向正面凹进的深度（占边长）
+    static let recess: Float = 0.038
 
     static func mesh(for form: BadgeForm) -> (vertices: [BadgeMetalVertex], indices: [UInt16]) {
         let rim = outlinePoints(of: form)
         let n = rim.count
         // 顶点均值当形心：十种轮廓都关于它星形，可做扇形三角化
         let center = rim.reduce(SIMD2<Float>.zero, +) / Float(n)
-        let h = halfThickness
         var vertices: [BadgeMetalVertex] = []
         var indices: [UInt16] = []
 
-        // 正面：中心 + 两圈过渡环 + 外沿，沿半径渐压低并给法线加向外斜度
+        /// 轮廓点 p 朝中心缩到 f 后的落点、径向单位向量与原始半径
+        func ray(_ p: SIMD2<Float>, _ f: Float) -> (q: SIMD2<Float>, dir: SIMD2<Float>, r: Float) {
+            let r = max(length(p - center), 1e-4)
+            let dir = (p - center) / r
+            return (center + (p - center) * f, dir, r)
+        }
+
+        // 正/背盘面剖面 z = ±edgeZ + bulge·cos²(k f)：盘沿与中心的斜率都是 0，与倒角相切
+        let k = Float.pi / (2 * faceScale)
+        let frontCenter = UInt16(vertices.count)
         vertices.append(BadgeMetalVertex(
-            position: SIMD3(center.x, center.y, h + bulge),
+            position: SIMD3(center.x, center.y, edgeZ + bulge),
             normal: SIMD3(0, 0, 1),
             uv: frontUV(center),
             part: 0
         ))
         var rings: [[UInt16]] = []
-        for f in [Float(0.5), 0.8, 1.0] {
+        for f in [Float(0.40), 0.69, faceScale] {
             var ring: [UInt16] = []
             for p in rim {
-                let q = center + (p - center) * f
-                let r = max(length(p - center), 1e-4)
-                let dir = (p - center) / r
-                // z(r) = h + bulge·(1 − (r/R)²) → 法线向外斜 2·bulge·f/R
-                let slope = 2 * bulge * f / r
+                let (q, dir, r) = ray(p, f)
+                let c = cosf(k * f)
+                // 法线径向斜率 = −dz/dr = bulge·k·sin(2kf) / r
+                let slope = bulge * k * sinf(2 * k * f) / r
                 ring.append(UInt16(vertices.count))
                 vertices.append(BadgeMetalVertex(
-                    position: SIMD3(q.x, q.y, h + bulge * (1 - f * f)),
+                    position: SIMD3(q.x, q.y, edgeZ + bulge * c * c),
                     normal: normalize(SIMD3(dir.x * slope, dir.y * slope, 1)),
                     uv: frontUV(q),
                     part: 0
@@ -67,53 +78,70 @@ enum BadgeMeshBuilder {
             }
             rings.append(ring)
         }
+
+        // 正/背面倒角：椭圆弧从盘沿（法线朝 ±z）转到外缘中线（法线朝径向外）；
+        // 90° 的赤道圈两段共用，绕过来的反光连续、没有硬棱；
+        // 盘面与倒角不共享顶点环（位置重合、零面积过渡带），否则 part 在带内插值、UV 被拉歪
+        let bevel = 1 - faceScale
+        for sign in [Float(1), -1] {
+            let degrees: [Float] = sign > 0 ? [0, 15, 30, 45, 60, 75, 90] : [75, 60, 45, 30, 15, 0]
+            for deg in degrees {
+                let theta = deg * .pi / 180
+                let st = sinf(theta), ct = cosf(theta)
+                var ring: [UInt16] = []
+                for p in rim {
+                    let (q, dir, r) = ray(p, faceScale + bevel * st)
+                    ring.append(UInt16(vertices.count))
+                    vertices.append(BadgeMetalVertex(
+                        position: SIMD3(q.x, q.y, sign * edgeZ * ct),
+                        normal: normalize(SIMD3(dir.x * edgeZ * st, dir.y * edgeZ * st, sign * bevel * r * ct)),
+                        uv: SIMD2(0, 0),
+                        part: 1
+                    ))
+                }
+                rings.append(ring)
+            }
+        }
+
+        // 背面凹面 z = −edgeZ + recess·cos²(k f)：中心朝正面凹、盘沿斜率为 0；
+        // 凹面朝 −z，法线径向分量 = dz/dr（负 → 朝中心轴）；首环贴住倒角的 θ=0 环（独立顶点，UV 才对得上）
+        for f in [faceScale, 0.69, 0.40] {
+            var ring: [UInt16] = []
+            for p in rim {
+                let (q, dir, r) = ray(p, f)
+                let c = cosf(k * f)
+                let slope = -recess * k * sinf(2 * k * f) / r
+                ring.append(UInt16(vertices.count))
+                vertices.append(BadgeMetalVertex(
+                    position: SIMD3(q.x, q.y, -edgeZ + recess * c * c),
+                    normal: normalize(SIMD3(dir.x * slope, dir.y * slope, -1)),
+                    uv: backUV(q),
+                    part: 2
+                ))
+            }
+            rings.append(ring)
+        }
+        let backCenter = UInt16(vertices.count)
+        vertices.append(BadgeMetalVertex(
+            position: SIMD3(center.x, center.y, -edgeZ + recess),
+            normal: SIMD3(0, 0, -1),
+            uv: backUV(center),
+            part: 2
+        ))
+
+        // 三角化：正面中心扇形 + 相邻环之间的条带 + 背面中心扇形
         for i in 0..<n {
             let j = (i + 1) % n
-            indices += [0, rings[0][i], rings[0][j]]
+            indices += [frontCenter, rings[0][i], rings[0][j]]
         }
-        for k in 0..<(rings.count - 1) {
-            let a = rings[k], b = rings[k + 1]
+        for ringIndex in 0..<(rings.count - 1) {
+            let a = rings[ringIndex], b = rings[ringIndex + 1]
             for i in 0..<n {
                 let j = (i + 1) % n
                 indices += [a[i], b[i], b[j], a[i], b[j], a[j]]
             }
         }
-
-        // 侧壁：共享顶点 + 相邻两段外法线的角平分线，绕转时反光连续、像倒角金属边
-        // 轮廓已统一成逆时针，边右法线即朝外
-        let edgeNormals: [SIMD2<Float>] = (0..<n).map { i in
-            let e = rim[(i + 1) % n] - rim[i]
-            return normalize(SIMD2(e.y, -e.x))
-        }
-        let sideBase = UInt16(vertices.count)
-        for i in 0..<n {
-            let p = rim[i]
-            let outN = normalize(edgeNormals[(i + n - 1) % n] + edgeNormals[i])
-            let normal = SIMD3(outN.x, outN.y, 0)
-            let u = Float(i) / Float(n)
-            vertices.append(BadgeMetalVertex(position: SIMD3(p.x, p.y, h), normal: normal, uv: SIMD2(u, 0), part: 1))
-            vertices.append(BadgeMetalVertex(position: SIMD3(p.x, p.y, -h), normal: normal, uv: SIMD2(u, 1), part: 1))
-        }
-        for i in 0..<n {
-            let j = (i + 1) % n
-            let fi = sideBase + UInt16(i * 2), bi = fi + 1
-            let fj = sideBase + UInt16(j * 2), bj = fj + 1
-            indices += [fi, bi, bj, fi, bj, fj]
-        }
-
-        // 背面：平底扇形；u 镜像，转 180° 后刻字才是正的
-        let backCenter = UInt16(vertices.count)
-        vertices.append(BadgeMetalVertex(
-            position: SIMD3(center.x, center.y, -h),
-            normal: SIMD3(0, 0, -1),
-            uv: backUV(center),
-            part: 2
-        ))
-        var backRim: [UInt16] = []
-        for p in rim {
-            backRim.append(UInt16(vertices.count))
-            vertices.append(BadgeMetalVertex(position: SIMD3(p.x, p.y, -h), normal: SIMD3(0, 0, -1), uv: backUV(p), part: 2))
-        }
+        let backRim = rings[rings.count - 1]
         for i in 0..<n {
             let j = (i + 1) % n
             indices += [backCenter, backRim[j], backRim[i]]
@@ -295,8 +323,8 @@ enum BadgeFlecks {
 /// 徽章 3D 渲染器：正/背面贴图由 SwiftUI 现成奖章烘焙，Metal 只负责币坯 + 反光
 @MainActor
 final class BadgeMetalRenderer: NSObject, MTKViewDelegate {
-    /// 相机距离：让正面外沿（z = +0.04）恰好落在 280pt 画幅的 ~98.5%
-    private static let cameraDistance: Float = 1.94
+    /// 相机距离：让外缘中线（z = 0）恰好落在 280pt 画幅的 ~98.5%
+    private static let cameraDistance: Float = 1.90
     private static let fovY: Float = .pi / 6
 
     private let commandQueue: MTLCommandQueue
