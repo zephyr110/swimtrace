@@ -17,8 +17,9 @@ enum StraitBasemapSnapshot {
         let y: Int
     }
 
-    /// 把 region 取景拼成 size 大小的底图；瓦片全失败也返回水色底图，不返回 nil
-    static func render(region: MKCoordinateRegion, size: CGSize) async -> UIImage? {
+    /// 把 region 取景拼成 size 大小的底图；瓦片全失败也返回水色底图，不返回 nil。
+    /// pointScale 默认预补偿横渡卡里地图的 1.4 倍放大，长图渲染时正好回到屏幕倍率
+    static func render(region: MKCoordinateRegion, size: CGSize, pointScale: CGFloat = 3 * StraitCardView.overscale) async -> UIImage? {
         guard size.width > 0, size.height > 0 else { return nil }
         let ySpan = MapProjection.mercatorY(region.center.latitude + region.span.latitudeDelta / 2)
             - MapProjection.mercatorY(region.center.latitude - region.span.latitudeDelta / 2)
@@ -62,8 +63,7 @@ enum StraitBasemapSnapshot {
         }
 
         let format = UIGraphicsImageRendererFormat()
-        // 预补偿横渡卡里地图的 1.4 倍放大，长图渲染时正好回到屏幕倍率
-        format.scale = 3 * StraitCardView.overscale
+        format.scale = pointScale
         format.opaque = true
         let tilePt = CGFloat(tileDegrees * scale)
         return UIGraphicsImageRenderer(size: size, format: format).image { context in

@@ -15,10 +15,27 @@ struct SwimTraceApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootTabView()
+            rootView
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
         }
         .modelContainer(container)
+    }
+
+    @ViewBuilder
+    private var rootView: some View {
+        #if DEBUG
+        if DebugLaunch.showsWidgetGallery {
+            WidgetGalleryView()
+        } else if DebugLaunch.showsMonthlyGallery {
+            MonthlyBadgeGalleryView()
+        } else if DebugLaunch.showsBadgeGallery {
+            BadgeGalleryView()
+        } else {
+            RootTabView()
+        }
+        #else
+        RootTabView()
+        #endif
     }
 }

@@ -86,8 +86,63 @@ enum DebugLaunch {
         value(after: "-achievementDetail")
     }
 
+    /// 配合 -achievements：滚到该分组标题（如「泳姿」），截屏看列表下半部用
+    static var achievementsCategory: String? {
+        value(after: "-achievementsCategory")
+    }
+
+    /// 配合 -achievements：泳姿分组里初始展开的米数（如 100），截图用
+    static var achievementExpandedDistance: Int? {
+        value(after: "-achievementExpandedDistance").flatMap(Int.init)
+    }
+
+    /// 徽章详情页的初始翻转角（度），截图看背面 / 侧转用
+    static var badgeYaw: Double? {
+        value(after: "-badgeYaw").flatMap(Double.init)
+    }
+
     static var historyDetailWorkoutID: UUID? {
         value(after: "-historyDetail").flatMap(UUID.init(uuidString:))
+    }
+
+    /// 小组件调试图廊（-widgetGallery）
+    static var showsWidgetGallery: Bool {
+        ProcessInfo.processInfo.arguments.contains("-widgetGallery")
+    }
+
+    /// 调试图廊的数据变体：live（默认）/ rich（把时钟拨到 2026-12-31）/ empty / noGoal / zero（有目标没训练）
+    static var widgetGalleryVariant: String? {
+        value(after: "-widgetGalleryVariant")
+    }
+
+    /// 调试图廊初始滚到底部（截屏看最底下的横渡海峡中卡）
+    static var widgetGalleryScrollsToBottom: Bool {
+        ProcessInfo.processInfo.arguments.contains("-widgetGalleryBottom")
+    }
+
+    /// 月度徽章调试图廊（-monthlyGallery）：2026 年 1–12 月全部排出
+    static var showsMonthlyGallery: Bool {
+        ProcessInfo.processInfo.arguments.contains("-monthlyGallery")
+    }
+
+    /// 配合 -monthlyGallery：进入后自动打开该月份的详情大图
+    static var monthlyGalleryMonth: Int? {
+        value(after: "-monthlyGalleryMonth").flatMap(Int.init)
+    }
+
+    /// 奖章调试图廊（-badgeGallery）：全部目录徽章按已获得态排出
+    static var showsBadgeGallery: Bool {
+        ProcessInfo.processInfo.arguments.contains("-badgeGallery")
+    }
+
+    /// 配合 -badgeGallery：只看某分组（按 BadgeCategory.title，如「里程碑」）
+    static var badgeGalleryCategory: String? {
+        value(after: "-badgeGalleryCategory")
+    }
+
+    /// 配合 -badgeGallery：进入后自动打开该徽章 id 的详情
+    static var badgeGalleryDetailID: String? {
+        value(after: "-badgeGalleryDetail")
     }
 
     private static func value(after flag: String) -> String? {
