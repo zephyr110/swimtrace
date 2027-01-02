@@ -143,12 +143,14 @@ struct StraitCardView: View {
                     .font(.system(size: 17, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
-                    // 白字压亮色填充段时靠一点暗影收边（参考图同样白字压亮黄）
-                    .shadow(color: .black.opacity(0.35), radius: 1.5, y: 0.5)
                     .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    // 白字直接压青色填充段只有约 1.5:1，垫一层半透明黑底把它抬到 4.5:1 以上（同小组件）
+                    .background(Capsule().fill(.black.opacity(0.45)))
+                    .padding(.horizontal, 4)
             }
             .clipShape(Capsule(style: .continuous))
         }
