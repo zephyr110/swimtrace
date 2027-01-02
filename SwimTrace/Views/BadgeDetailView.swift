@@ -53,11 +53,18 @@ struct BadgeDetailView: View {
         let backAngle = angle > 0 ? angle - 180 : angle + 180
         let showsBack = status.isEarned && BadgeSpin.showsBack(angle)
         return ZStack {
-            if showsBack, let date = status.earnedDate {
-                BadgeBackView(badge: status.badge, earnedDate: date, size: badgeSize, lightShift: backAngle)
-                    .rotation3DEffect(.degrees(backAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+            if status.isEarned {
+                if showsBack, let date = status.earnedDate {
+                    BadgeSolid(badge: status.badge, size: badgeSize, angle: backAngle, showsBack: true) {
+                        BadgeBackView(badge: status.badge, earnedDate: date, size: badgeSize, lightShift: backAngle)
+                    }
+                } else {
+                    BadgeSolid(badge: status.badge, size: badgeSize, angle: angle, showsBack: false) {
+                        BadgeMedalView(badge: status.badge, size: badgeSize, isEarned: true, lightShift: angle)
+                    }
+                }
             } else {
-                BadgeMedalView(badge: status.badge, size: badgeSize, isEarned: status.isEarned, lightShift: angle)
+                BadgeMedalView(badge: status.badge, size: badgeSize, isEarned: false, lightShift: angle)
                     .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
             }
         }
@@ -198,6 +205,77 @@ enum BadgeSpin {
     }
 }
 
+// MARK: - 立体
+
+/// 立体徽章：正面 / 背面 + 中间一层金属侧壁切片
+/// 切片按深度从远到近叠，每片先绕竖轴转再按深度横移（相当于一块有厚度的实心板），转过侧面时露出厚度；
+/// 背面比正面缩一圈，背面看去多出的沿就是圆底锅的锅沿
+private struct BadgeSolid<Face: View>: View {
+    let badge: AchievementBadge
+    let size: CGFloat
+    /// 当前分支的转角：正面分支 = yaw；背面分支 = yaw ∓ 180
+    let angle: Double
+    /// 朝前的是背面：切片由前往后叠，最后一层画背面
+    let showsBack: Bool
+    @ViewBuilder var face: () -> Face
+
+    /// 总厚度（占边长）
+    private static var thickness: CGFloat { 0.08 }
+    /// 背面相对正面的缩小比例
+    private static var inset: CGFloat { 0.05 }
+    private static var sliceCount: Int { 24 }
+
+    private var half: CGFloat { size * Self.thickness / 2 }
+    private var lateral: CGFloat { CGFloat(sin(angle * .pi / 180)) }
+    /// 背面分支是绕到背后看，深度方向在屏幕上反号
+    private var depthSign: CGFloat { showsBack ? -1 : 1 }
+    /// 切片几乎侧立时 cos 趋零，纯 2D 薄片会缩成一条线整枚消失；把角度钉在 cos ≈ 0.02，留住侧壁
+    private var sliceAngle: Double {
+        guard abs(angle) > 88 else { return angle }
+        let flattened = acos(0.02) * 180 / .pi
+        return angle < 0 ? -flattened : flattened
+    }
+
+    /// 侧壁的金属色：月度挑战用银，其余与正面外环同色；上亮下暗
+    private var edgeFill: LinearGradient {
+        let shading = badge.category == .monthly ? BadgeMetal.silver.shading : badge.shading
+        return LinearGradient(
+            colors: [
+                shading.base.mixed(with: shading.highlight, ratio: 0.45),
+                shading.base.mixed(with: shading.deep, ratio: 0.3),
+                shading.deep
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    var body: some View {
+        let outline = badge.form.outline(size: size)
+        let edge = edgeFill
+        return ZStack {
+            ForEach(0..<Self.sliceCount, id: \.self) { index in
+                slice(index, outline: outline, edge: edge)
+            }
+            face()
+                .scaleEffect(showsBack ? 1 - Self.inset : 1)
+                .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+                .offset(x: half * lateral)
+        }
+    }
+
+    /// 第 index 片：世界坐标里正面在 +z、背面在 −z；由远到近排，越靠前越大
+    private func slice(_ index: Int, outline: AnyShape, edge: LinearGradient) -> some View {
+        let u = CGFloat(index) / CGFloat(Self.sliceCount - 1)
+        let z = depthSign * (-half + 2 * half * u)
+        return outline
+            .fill(edge)
+            .scaleEffect(1 - Self.inset * (half - z) / (2 * half))
+            .rotation3DEffect(.degrees(sliceAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+            .offset(x: depthSign * z * lateral)
+    }
+}
+
 // MARK: - 背面
 
 /// 徽章背面：整面金属渐变 + 浮雕刻字（赢得日期 / 日期 / 泳迹字标）；月度挑战是银色六边形
@@ -237,6 +315,20 @@ struct BadgeBackView: View {
                     ],
                     center: .center,
                     angle: .degrees(210 + lightShift)
+                )
+            )
+            // 凹面（圆底锅的锅内）：光从左上来，左上内壁落影、右下内壁受光
+            outline.fill(
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.black.opacity(0.36), location: 0.0),
+                        .init(color: Color.black.opacity(0.12), location: 0.26),
+                        .init(color: .clear, location: 0.5),
+                        .init(color: Color.white.opacity(0.06), location: 0.77),
+                        .init(color: Color.white.opacity(0.20), location: 1.0)
+                    ],
+                    startPoint: UnitPoint(angle: 225 + lightShift),
+                    endPoint: UnitPoint(angle: 45 + lightShift)
                 )
             )
             outline.stroke(Color.black.opacity(0.32), lineWidth: max(1, size * 0.008))

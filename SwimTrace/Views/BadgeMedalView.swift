@@ -35,6 +35,7 @@ struct BadgeMedalView: View {
                 emblem(shading: shading)
                     .scaleEffect(metrics.emblemScale)
                     .offset(x: metrics.emblemOffset.width * size, y: metrics.emblemOffset.height * size)
+                DomeSheen(outline: outline, size: size, lightShift: lightShift)
             } else {
                 locked(outline: outline, metrics: metrics)
             }
@@ -175,6 +176,7 @@ struct MonthlyChallengeMedal: View {
                     ),
                     lineWidth: max(0.8, size * 0.01)
                 )
+                DomeSheen(outline: AnyShape(hex), size: size, lightShift: lightShift)
             } else {
                 locked(month: badge.monthlyYearMonth?.month ?? 0, year: badge.monthlyYearMonth?.year ?? 0)
             }
@@ -469,7 +471,7 @@ private struct BadgeOutlineText: View {
 // MARK: - 金属着色
 
 /// 一枚奖牌的金属明暗：高光 / 本色 / 暗部 + 光晕，以及暗色盘面渐变的亮端与暗端
-private struct MedalShading {
+struct MedalShading {
     let highlight: Color
     let base: Color
     let deep: Color
@@ -497,7 +499,7 @@ private func metalRim(_ shading: MedalShading, lightShift: Double) -> AngularGra
     )
 }
 
-private extension BadgeMetal {
+extension BadgeMetal {
     /// 铜 / 银 / 金的金属色 + 对应盘面（金铜暖灰、银冷蓝灰，取自 Fitness 徽章实测配色）
     var shading: MedalShading {
         switch self {
@@ -532,7 +534,7 @@ private extension BadgeMetal {
     }
 }
 
-private extension AchievementBadge {
+extension AchievementBadge {
     /// 金属档用金银铜；其余徽章从 tint 派生金属三色，盘面带一点色调
     var shading: MedalShading {
         if let metal { return metal.shading }
@@ -564,6 +566,45 @@ extension Color {
             blue: ab + (bb - ab) * t,
             opacity: aa + (ba - aa) * t
         )
+    }
+}
+
+extension UnitPoint {
+    /// 屏幕坐标（y 向下、正角顺时针）里从中心指向 angle 方向的单位点：225° 为左上、45° 为右下
+    init(angle: Double, radius: Double = 0.5) {
+        let radians = angle * .pi / 180
+        self.init(x: 0.5 + radius * cos(radians), y: 0.5 + radius * sin(radians))
+    }
+}
+
+/// 正面鼓起的受光（圆底锅的锅底）：左上亮斑 + 右下弧边压暗，让平面盘面读出凸面曲率；光向随 lightShift 转
+struct DomeSheen: View {
+    let outline: AnyShape
+    let size: CGFloat
+    var lightShift: Double = 0
+
+    var body: some View {
+        ZStack {
+            outline.fill(
+                RadialGradient(
+                    colors: [Color.white.opacity(0.18), Color.white.opacity(0.05), .clear],
+                    center: UnitPoint(angle: 225 + lightShift, radius: 0.30),
+                    startRadius: 0,
+                    endRadius: size * 0.55
+                )
+            )
+            outline.fill(
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.5),
+                        .init(color: Color.black.opacity(0.16), location: 0.84),
+                        .init(color: Color.black.opacity(0.28), location: 1.0)
+                    ],
+                    startPoint: UnitPoint(angle: 225 + lightShift),
+                    endPoint: UnitPoint(angle: 45 + lightShift)
+                )
+            )
+        }
     }
 }
 
