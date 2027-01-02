@@ -705,7 +705,7 @@ extension BadgeForm {
         CGPoint(x: 0.05, y: 0.5)
     ]
 
-    /// 尖顶房形五边形：屋顶两坡 + 直立两侧 + 平底，底宽给「BACK / STROKE」字标留位
+    /// 尖顶房形五边形：屋顶两坡 + 直立两侧 + 平底，底宽给「FREE / STYLE」字标留位
     fileprivate static let pentagonPoints: [CGPoint] = [
         CGPoint(x: 0.50, y: 0.050),
         CGPoint(x: 0.94, y: 0.360),
@@ -717,7 +717,7 @@ extension BadgeForm {
     fileprivate static let pentagonCorner: CGFloat = 0.095
 }
 
-/// 圆形盾：上半圆 + 两侧弧边收到底部尖角（自由泳徽章轮廓）
+/// 圆形盾：上半圆 + 两侧弧边收到底部尖角（仰泳徽章轮廓）
 private struct RoundShieldShape: Shape {
     func path(in rect: CGRect) -> Path {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {

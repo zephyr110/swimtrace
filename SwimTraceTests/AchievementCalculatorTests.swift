@@ -472,6 +472,8 @@ final class AchievementCalculatorTests: XCTestCase {
         )
         XCTAssertEqual(strokeForms, [.roundShield, .tile, .pentagon, .deltaShield])
         XCTAssertEqual(byID["stroke-freestyle-1500-gold"]?.form, byID["stroke-freestyle-50-bronze"]?.form)
+        XCTAssertEqual(byID["stroke-freestyle-50-bronze"]?.form, .pentagon)
+        XCTAssertEqual(byID["stroke-backstroke-100-bronze"]?.form, .roundShield)
     }
 
     func testMetalTiersAndStrokeGlyphs() {

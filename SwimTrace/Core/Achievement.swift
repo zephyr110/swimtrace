@@ -234,7 +234,7 @@ enum AchievementCalculator {
     /// 门槛换算：金 = 男子 50 米池三级运动员（2025 等级标准），银 = 成人男子金海豚，铜 = 银海豚。
     /// 50 / 100 米三档都有原值；200 米以上与蝶泳的业余档按三级在相邻距离的配速衰减比推算，取整到 5 秒。
     private static let strokePaceSeries: [StrokePaceSeries] = [
-        StrokePaceSeries(stroke: .freestyle, glyph: .freestyle, form: .roundShield, tint: .blue, events: [
+        StrokePaceSeries(stroke: .freestyle, glyph: .freestyle, form: .pentagon, tint: .blue, events: [
             StrokePaceEvent(distanceMeters: 50, bronze: 55, silver: 40, gold: 32),
             StrokePaceEvent(distanceMeters: 100, bronze: 118, silver: 100, gold: 70),
             StrokePaceEvent(distanceMeters: 200, bronze: 255, silver: 215, gold: 152),
@@ -246,7 +246,7 @@ enum AchievementCalculator {
             StrokePaceEvent(distanceMeters: 100, bronze: 125, silver: 110, gold: 85),
             StrokePaceEvent(distanceMeters: 200, bronze: 275, silver: 240, gold: 187)
         ]),
-        StrokePaceSeries(stroke: .backstroke, glyph: .backstroke, form: .pentagon, tint: .violet, events: [
+        StrokePaceSeries(stroke: .backstroke, glyph: .backstroke, form: .roundShield, tint: .violet, events: [
             StrokePaceEvent(distanceMeters: 100, bronze: 122, silver: 110, gold: 82),
             StrokePaceEvent(distanceMeters: 200, bronze: 270, silver: 240, gold: 180)
         ]),
