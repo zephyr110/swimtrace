@@ -154,6 +154,12 @@ struct MonthlyChallengeMedal: View {
 
     /// 盘面边长占整枚徽章的比例：外轮廓与盘面之间留出银边
     private static let faceScale: CGFloat = 0.93
+    /// 已获得态嵌线的暗边：银色数字对青/青柠/黄搪瓷只有 1.0–1.2:1 对比，垫暗边才浮得出来
+    private static let inlayBevel = Color.black.opacity(0.5)
+    /// 暗边相对银面的右下偏移（占盘面边长）
+    private static let inlayOffset = CGSize(width: 0.0028, height: 0.0062)
+    /// 年份刻字的暗边偏移（占盘面边长，屏幕坐标：光从左上来，暗边在左上）
+    private static let yearBevelOffset = CGSize(width: -0.0011, height: -0.0038)
 
     var body: some View {
         let hex = RoundedPolygon(points: BadgeForm.hexagonPoints, corner: BadgeForm.hexagonCorner)
@@ -190,10 +196,10 @@ struct MonthlyChallengeMedal: View {
                 startPoint: .topTrailing,
                 endPoint: .bottomLeading
             )
-            monthNumbers(month, faceSize: faceSize, fill: nil, stroke: silver.base)
+            monthNumbers(month, faceSize: faceSize, fill: nil, stroke: silver.base, bevel: Self.inlayBevel)
             MonthlyPlateShape()
                 .fill(plateShading)
-            yearMark(year, faceSize: faceSize, stroke: silver.base.mixed(with: silver.deep, ratio: 0.3))
+            yearMark(year, faceSize: faceSize, stroke: silver.base.mixed(with: silver.highlight, ratio: 0.35), bevel: Self.inlayBevel)
             MonthlySeams()
                 .stroke(silver.base.mixed(with: .white, ratio: 0.35), lineWidth: faceSize * 0.021)
         }
@@ -212,10 +218,10 @@ struct MonthlyChallengeMedal: View {
         return ZStack {
             hex.fill(Color(white: 0.115))
             ZStack {
-                monthNumbers(month, faceSize: faceSize, fill: gray, stroke: gray)
+                monthNumbers(month, faceSize: faceSize, fill: gray, stroke: gray, bevel: nil)
                 MonthlyPlateShape()
                     .fill(Color(white: 0.01))
-                yearMark(year, faceSize: faceSize, stroke: gray)
+                yearMark(year, faceSize: faceSize, stroke: gray, bevel: nil)
                 MonthlySeams()
                     .stroke(gray, lineWidth: faceSize * 0.021)
             }
@@ -259,15 +265,24 @@ struct MonthlyChallengeMedal: View {
     }
 
     /// 斜切角上的年份：圆体描边字沿斜缝倾斜（约与缝平行），两端和字顶被盘缘、斜缝裁掉
-    private func yearMark(_ year: Int, faceSize: CGFloat, stroke: Color) -> some View {
-        BadgeOutlineText(
+    /// bevel 暗边在屏幕上是左上方向；文字转了 −30°，先把偏移折回文字本地坐标
+    private func yearMark(_ year: Int, faceSize: CGFloat, stroke: Color, bevel: Color?) -> some View {
+        let half: CGFloat = .pi / 6
+        let screen = CGSize(width: faceSize * Self.yearBevelOffset.width, height: faceSize * Self.yearBevelOffset.height)
+        let local = CGSize(
+            width: screen.width * cos(half) - screen.height * sin(half),
+            height: screen.width * sin(half) + screen.height * cos(half)
+        )
+        return BadgeOutlineText(
             text: "\(year)",
             fontSize: faceSize * 0.30,
             weight: .heavy,
             design: .rounded,
             fill: nil,
             stroke: stroke,
-            strokeWidth: faceSize * 0.013
+            strokeWidth: faceSize * 0.013,
+            bevel: bevel,
+            bevelOffset: local
         )
         .rotationEffect(.degrees(-30))
         .position(x: faceSize * 0.60, y: faceSize * 0.67)
@@ -277,26 +292,27 @@ struct MonthlyChallengeMedal: View {
     /// 月份数字按 Fitness 的排法：「1」是整高竖条，「0」是圆环，其余是窄体粗描边数字；
     /// 一位数撑满盘面，两位数沿左条右字排
     @ViewBuilder
-    private func monthNumbers(_ month: Int, faceSize: CGFloat, fill: Color?, stroke: Color) -> some View {
+    private func monthNumbers(_ month: Int, faceSize: CGFloat, fill: Color?, stroke: Color, bevel: Color?) -> some View {
+        let edge = CGSize(width: faceSize * Self.inlayOffset.width, height: faceSize * Self.inlayOffset.height)
         switch month {
         case 1:
-            bar(cx: 0.358, faceSize: faceSize, color: stroke, width: 0.032)
+            bar(cx: 0.358, faceSize: faceSize, color: stroke, bevel: bevel, width: 0.032)
         case 10:
             ZStack(alignment: .topLeading) {
-                bar(cx: 0.228, faceSize: faceSize, color: stroke)
-                Circle()
-                    .stroke(stroke, lineWidth: faceSize * 0.030)
-                    .frame(width: faceSize * 0.49, height: faceSize * 0.49)
-                    .position(x: faceSize * 0.600, y: faceSize * 0.356)
+                if let bevel {
+                    ring(faceSize: faceSize, color: bevel, offset: edge)
+                }
+                bar(cx: 0.228, faceSize: faceSize, color: stroke, bevel: bevel)
+                ring(faceSize: faceSize, color: stroke)
             }
         case 11:
             ZStack(alignment: .topLeading) {
-                bar(cx: 0.228, faceSize: faceSize, color: stroke)
-                bar(cx: 0.50, faceSize: faceSize, color: stroke)
+                bar(cx: 0.228, faceSize: faceSize, color: stroke, bevel: bevel)
+                bar(cx: 0.50, faceSize: faceSize, color: stroke, bevel: bevel)
             }
         case 12:
             ZStack(alignment: .topLeading) {
-                bar(cx: 0.228, faceSize: faceSize, color: stroke)
+                bar(cx: 0.228, faceSize: faceSize, color: stroke, bevel: bevel)
                 BadgeOutlineText(
                     text: "2",
                     fontSize: faceSize * 0.78,
@@ -305,7 +321,9 @@ struct MonthlyChallengeMedal: View {
                     fontWidth: .condensed,
                     fill: fill,
                     stroke: stroke,
-                    strokeWidth: faceSize * 0.032
+                    strokeWidth: faceSize * 0.032,
+                    bevel: bevel,
+                    bevelOffset: edge
                 )
                 .position(x: faceSize * 0.47, y: faceSize * 0.25)
             }
@@ -318,18 +336,39 @@ struct MonthlyChallengeMedal: View {
                 fontWidth: .condensed,
                 fill: fill,
                 stroke: stroke,
-                strokeWidth: faceSize * 0.032
+                strokeWidth: faceSize * 0.032,
+                bevel: bevel,
+                bevelOffset: edge
             )
             .position(x: faceSize * 0.391, y: faceSize * 0.426)
         }
     }
 
-    /// 「1」的竖条：上下都被盘面轮廓裁掉，只留中间一段
-    private func bar(cx: CGFloat, faceSize: CGFloat, color: Color, width: CGFloat = 0.035) -> some View {
-        Rectangle()
-            .fill(color)
-            .frame(width: faceSize * width, height: faceSize * 1.2)
-            .position(x: faceSize * cx, y: faceSize * 0.5)
+    /// 「1」的竖条：上下都被盘面轮廓裁掉，只留中间一段；bevel 非空时先垫一条右下偏移的暗条
+    private func bar(cx: CGFloat, faceSize: CGFloat, color: Color, bevel: Color?, width: CGFloat = 0.035) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let bevel {
+                Rectangle()
+                    .fill(bevel)
+                    .frame(width: faceSize * width, height: faceSize * 1.2)
+                    .position(
+                        x: faceSize * cx + faceSize * Self.inlayOffset.width,
+                        y: faceSize * 0.5 + faceSize * Self.inlayOffset.height
+                    )
+            }
+            Rectangle()
+                .fill(color)
+                .frame(width: faceSize * width, height: faceSize * 1.2)
+                .position(x: faceSize * cx, y: faceSize * 0.5)
+        }
+    }
+
+    /// 「0」的圆环：直径 0.49、描边 0.030 盘面，右上被盘缘裁、左下被斜缝裁
+    private func ring(faceSize: CGFloat, color: Color, offset: CGSize = .zero) -> some View {
+        Circle()
+            .stroke(color, lineWidth: faceSize * 0.030)
+            .frame(width: faceSize * 0.49, height: faceSize * 0.49)
+            .position(x: faceSize * 0.600 + offset.width, y: faceSize * 0.356 + offset.height)
     }
 }
 
@@ -364,6 +403,7 @@ private struct MonthlyPlateShape: Shape {
 
 /// 描边文字：Canvas 里沿圆周先铺一圈描边色再盖面色——月度徽章的大数字与年份
 /// fill 为 nil 时把中间挖空，只留描边透出底下的搪瓷色（参考 Fitness 月份数字）
+/// bevel 非空时在银面下先垫一圈同形状的暗色（偏移 bevelOffset），亮色搪瓷上也能浮出来
 private struct BadgeOutlineText: View {
     let text: String
     let fontSize: CGFloat
@@ -373,6 +413,8 @@ private struct BadgeOutlineText: View {
     let fill: Color?
     let stroke: Color
     let strokeWidth: CGFloat
+    var bevel: Color? = nil
+    var bevelOffset: CGSize = .zero
 
     var body: some View {
         Canvas { context, size in
@@ -382,7 +424,21 @@ private struct BadgeOutlineText: View {
             let steps = max(8, Int(2 * .pi * max(strokeWidth, 1) / 1.2))
             let outline = context.resolve(Text(text).font(font).foregroundStyle(stroke))
             let body = context.resolve(Text(text).font(font).foregroundStyle(fill ?? .white))
+            let edge = bevel.map { context.resolve(Text(text).font(font).foregroundStyle($0)) }
             context.drawLayer { layer in
+                if let edge {
+                    for i in 0..<steps {
+                        let angle = Double(i) / Double(steps) * 2 * .pi
+                        layer.draw(
+                            edge,
+                            at: CGPoint(
+                                x: center.x + bevelOffset.width + strokeWidth * cos(angle),
+                                y: center.y + bevelOffset.height + strokeWidth * sin(angle)
+                            ),
+                            anchor: .center
+                        )
+                    }
+                }
                 for i in 0..<steps {
                     let angle = Double(i) / Double(steps) * 2 * .pi
                     layer.draw(
