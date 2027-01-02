@@ -363,4 +363,39 @@ final class AchievementCalculatorTests: XCTestCase {
         // 同日多枚保持目录顺序：两公里（里程碑）排在公开水域（特色）前
         XCTAssertEqual(earned.filter { $0.earnedDate == date(2026, 11, 15) }.map(\.id), ["single-2k", "open-water-first"])
     }
+
+    func testMonthlyYearMonthParsesOnlyMonthlyIDs() {
+        let monthly = AchievementCalculator.monthlyBadge(year: 2026, month: 12)
+        XCTAssertEqual(monthly.monthlyYearMonth?.year, 2026)
+        XCTAssertEqual(monthly.monthlyYearMonth?.month, 12)
+        XCTAssertNil(AchievementCalculator.catalog[0].monthlyYearMonth)
+        let malformed = AchievementBadge(id: "monthly-2026", category: .monthly, name: "", detail: "", emblem: .text(""), tint: .aqua, form: .hexagon)
+        XCTAssertNil(malformed.monthlyYearMonth)
+    }
+
+    func testBadgeSpinNormalizesAndSettles() {
+        XCTAssertEqual(BadgeSpin.normalized(0), 0)
+        XCTAssertEqual(BadgeSpin.normalized(360), 0)
+        XCTAssertEqual(BadgeSpin.normalized(180), 180)
+        XCTAssertEqual(BadgeSpin.normalized(-180), 180)
+        XCTAssertEqual(BadgeSpin.normalized(190), -170)
+        XCTAssertEqual(BadgeSpin.normalized(-190), 170)
+        XCTAssertEqual(BadgeSpin.normalized(540), 180)
+
+        // 过了侧面（±90°）才翻到背面
+        XCTAssertFalse(BadgeSpin.showsBack(0))
+        XCTAssertFalse(BadgeSpin.showsBack(90))
+        XCTAssertTrue(BadgeSpin.showsBack(91))
+        XCTAssertTrue(BadgeSpin.showsBack(-120))
+        XCTAssertTrue(BadgeSpin.showsBack(180))
+
+        // 甩动落点停到最近的整面（180° 的整数倍）
+        XCTAssertEqual(BadgeSpin.settlement(projected: 0), 0)
+        XCTAssertEqual(BadgeSpin.settlement(projected: 89), 0)
+        XCTAssertEqual(BadgeSpin.settlement(projected: 91), 180)
+        XCTAssertEqual(BadgeSpin.settlement(projected: -91), -180)
+        XCTAssertEqual(BadgeSpin.settlement(projected: 300), 360)
+        XCTAssertEqual(BadgeSpin.settlement(projected: -300), -360)
+        XCTAssertEqual(BadgeSpin.settlement(projected: 269), 180)
+    }
 }

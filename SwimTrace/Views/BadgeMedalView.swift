@@ -1,125 +1,116 @@
 import SwiftUI
 import UIKit
 
-/// 成就徽章奖牌：金属渐变外轮廓 + 深色内芯 + 底部水波纹 + 徽标；未获得换成灰色
+/// 成就徽章奖牌：仿 Fitness 奖章的金属外环 + 暗色盘面 + 金属浮雕徽标，未获得是灰环黑盘
 /// 轮廓按徽章系列分形（圆形 / 圆角矩形 / 三角形 / 盾形 / 六边形 / 菱形）
-/// 有金银铜档位的系列用金属三色，其余徽章沿用配色做金属光泽
+/// 有金银铜档位的系列用金属三色，其余徽章沿用配色做金属光泽；月度挑战另走搪瓷六边形
 struct BadgeMedalView: View {
     let badge: AchievementBadge
     var size: CGFloat = 72
     var isEarned: Bool = true
+    /// 详情页翻转时的受光角（度）：外环高光跟着徽章转
+    var lightShift: Double = 0
 
     var body: some View {
-        let shading = badge.shading
-        let metrics = badge.form.metrics
-        let outline = badge.form.outline(size: size)
-        ZStack {
-            if isEarned {
-                outline
-                    .fill(rimGradient(shading))
+        Group {
+            if badge.category == .monthly {
+                MonthlyChallengeMedal(badge: badge, size: size, isEarned: isEarned, lightShift: lightShift)
             } else {
-                outline
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.24), Color.white.opacity(0.10)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                coin
             }
-            disc(outline: outline, shading: isEarned ? shading : nil)
-                .scaleEffect(metrics.innerScale, anchor: metrics.anchor)
-            if isEarned {
-                sheen(outline: outline)
-            }
-            emblem
-                .scaleEffect(metrics.emblemScale)
-                .offset(
-                    x: metrics.emblemOffset.width * size,
-                    y: metrics.emblemOffset.height * size
-                )
         }
-        .frame(width: size, height: size)
-        .shadow(color: isEarned ? shading.glow.opacity(0.35) : .clear, radius: size * 0.08, y: size * 0.03)
         .accessibilityHidden(true)
     }
 
-    /// 外轮廓的金属光泽：角向渐变，左上 / 右下两处高光，对角为暗部
-    private func rimGradient(_ shading: MedalShading) -> AngularGradient {
-        AngularGradient(
-            stops: [
-                .init(color: shading.highlight, location: 0.00),
-                .init(color: shading.base, location: 0.09),
-                .init(color: shading.deep, location: 0.24),
-                .init(color: shading.base, location: 0.38),
-                .init(color: shading.highlight, location: 0.50),
-                .init(color: shading.base, location: 0.59),
-                .init(color: shading.deep, location: 0.74),
-                .init(color: shading.base, location: 0.88),
-                .init(color: shading.highlight, location: 1.00)
-            ],
-            center: .center,
-            angle: .degrees(225)
+    private var coin: some View {
+        let shading = badge.shading
+        let metrics = badge.form.metrics
+        let outline = badge.form.outline(size: size)
+        return ZStack {
+            if isEarned {
+                outline.fill(metalRim(shading, lightShift: lightShift))
+                face(outline: outline, shading: shading)
+                    .scaleEffect(metrics.innerScale, anchor: metrics.anchor)
+                outline.stroke(edgeBevel(shading), lineWidth: max(0.8, size * 0.012))
+                emblem(shading: shading)
+                    .scaleEffect(metrics.emblemScale)
+                    .offset(x: metrics.emblemOffset.width * size, y: metrics.emblemOffset.height * size)
+            } else {
+                locked(outline: outline, metrics: metrics)
+            }
+        }
+        .frame(width: size, height: size)
+        .shadow(color: isEarned ? shading.glow.opacity(0.28) : .clear, radius: size * 0.10, y: size * 0.035)
+    }
+
+    /// 内芯：左下暗 → 右上亮的暗色盘面（金铜偏暖灰、银偏冷蓝灰）+ 底部两道水波 + 贴环暗槽
+    private func face(outline: AnyShape, shading: MedalShading) -> some View {
+        let waves = badge.form.metrics.waveBaselines
+        return ZStack {
+            outline.fill(
+                LinearGradient(
+                    colors: [shading.faceDark, shading.faceLight],
+                    startPoint: .bottomLeading,
+                    endPoint: .topTrailing
+                )
+            )
+            Group {
+                WaveShape(phase: 0, baseline: waves.0, amplitude: 0.055)
+                    .fill(Color.white.opacity(0.06))
+                WaveShape(phase: 0.55, baseline: waves.1, amplitude: 0.045)
+                    .fill(Color.white.opacity(0.10))
+            }
+            .clipShape(outline)
+            outline.stroke(Color.black.opacity(0.55), lineWidth: max(1, size * 0.018))
+        }
+    }
+
+    /// 外沿细亮线：左上受光、右下背光，给金属切面一圈锐边
+    private func edgeBevel(_ shading: MedalShading) -> LinearGradient {
+        LinearGradient(
+            colors: [shading.highlight.opacity(0.9), shading.highlight.opacity(0.12), Color.black.opacity(0.35)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
         )
     }
 
-    /// 深色内芯 + 底部两道水波 + 左上亮右下暗的倒角描边；nil 配色表示未获得的灰态
-    @ViewBuilder
-    private func disc(outline: AnyShape, shading: MedalShading?) -> some View {
-        let waves = badge.form.metrics.waveBaselines
-        ZStack {
+    /// 未获得：灰环 + 纯黑盘面 + 平涂灰徽标，无光晕（与 Fitness 锁定徽章一致）
+    private func locked(outline: AnyShape, metrics: FormMetrics) -> some View {
+        let ring = Color(white: 0.23)
+        return ZStack {
+            outline.fill(Color(white: 0.02))
+            // 环是细描边而非填充：缩 4% 让描边落在轮廓内侧，不越出画框
             outline
-                .fill(
+                .stroke(ring, lineWidth: size * 0.038)
+                .scaleEffect(0.96, anchor: metrics.anchor)
+            emblem(shading: nil)
+                .scaleEffect(metrics.emblemScale)
+                .offset(x: metrics.emblemOffset.width * size, y: metrics.emblemOffset.height * size)
+        }
+    }
+
+    /// 徽标浮雕：金属渐变填充（上亮下暗）+ 下方投影 + 上方提亮；nil 为未获得的平涂灰
+    @ViewBuilder
+    private func emblem(shading: MedalShading?) -> some View {
+        if let shading {
+            emblemShape
+                .foregroundStyle(
                     LinearGradient(
-                        colors: shading.map { [$0.deep.opacity(0.95), $0.base.opacity(0.58)] }
-                            ?? [Color.white.opacity(0.10), Color.white.opacity(0.04)],
+                        stops: [
+                            .init(color: shading.highlight, location: 0.0),
+                            .init(color: shading.base, location: 0.55),
+                            .init(color: shading.base.mixed(with: shading.deep, ratio: 0.30), location: 1.0)
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
-            Group {
-                WaveShape(phase: 0, baseline: waves.0, amplitude: 0.055)
-                    .fill(Color.white.opacity(shading == nil ? 0.03 : 0.10))
-                WaveShape(phase: 0.55, baseline: waves.1, amplitude: 0.045)
-                    .fill(Color.white.opacity(shading == nil ? 0.04 : 0.15))
-            }
-            .clipShape(outline)
-            outline
-                .stroke(
-                    LinearGradient(
-                        colors: shading == nil
-                            ? [Color.white.opacity(0.06), Color.white.opacity(0.06)]
-                            : [Color.white.opacity(0.55), Color.white.opacity(0.10), Color.black.opacity(0.30)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: max(1, size * 0.016)
-                )
+                .shadow(color: Color.black.opacity(0.45), radius: size * 0.02, y: size * 0.016)
+                .shadow(color: shading.highlight.opacity(0.22), radius: 0.5, y: -0.6)
+        } else {
+            emblemShape
+                .foregroundStyle(Color(white: 0.23))
         }
-    }
-
-    /// 斜向高光带：像抛光表面斜掠过的一道反光
-    private func sheen(outline: AnyShape) -> some View {
-        outline
-            .fill(
-                LinearGradient(
-                    stops: [
-                        .init(color: .white.opacity(0), location: 0.18),
-                        .init(color: .white.opacity(0.26), location: 0.27),
-                        .init(color: .white.opacity(0), location: 0.36)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-    }
-
-    /// 徽标浮雕：下方投影 + 上方提亮
-    private var emblem: some View {
-        emblemShape
-            .foregroundStyle(isEarned ? Color.white : Color.white.opacity(0.42))
-            .shadow(color: isEarned ? Color.black.opacity(0.30) : .clear, radius: 1, y: 1)
-            .shadow(color: isEarned ? Color.white.opacity(0.28) : .clear, radius: 0.5, y: -0.6)
     }
 
     @ViewBuilder
@@ -127,89 +118,382 @@ struct BadgeMedalView: View {
         switch badge.emblem {
         case .symbol(let name):
             Image(systemName: name)
-                .font(.system(size: size * 0.34, weight: .bold))
+                .font(.system(size: size * 0.37, weight: .bold))
         case .text(let text):
             Text(text)
                 .font(.system(size: emblemFontSize(text), weight: .heavy))
                 .monospacedDigit()
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-                .padding(.horizontal, size * 0.16)
+                .padding(.horizontal, size * 0.12)
         case .glyph(let glyph):
-            // 与 .symbol 字号 size*0.34 的观感对齐：SF Symbol 字形只占字号框约六成
+            // 与 .symbol 字号 size*0.37 的观感对齐：SF Symbol 字形只占字号框约六成
             StrokeGlyphView(glyph: glyph)
-                .frame(width: size * 0.40, height: size * 0.40)
+                .frame(width: size * 0.46, height: size * 0.46)
         }
     }
 
-    /// 字数越多字号越小，保证 "100K" / "12月" 都装进内芯
+    /// 字数越多字号越小，保证 "100K" / "3K" 都装进内芯
     private func emblemFontSize(_ text: String) -> CGFloat {
         switch text.count {
-        case ...2: size * 0.30
-        case 3: size * 0.23
-        default: size * 0.19
+        case ...2: size * 0.32
+        case 3: size * 0.25
+        default: size * 0.20
         }
+    }
+}
+
+// MARK: - 月度挑战
+
+/// 月度挑战徽章：银边六边形 + 搪瓷盘面 + 银描边大月份数字，右下钢灰斜切角刻年份；未获得是灰框灰线
+struct MonthlyChallengeMedal: View {
+    let badge: AchievementBadge
+    var size: CGFloat = 72
+    var isEarned: Bool = true
+    var lightShift: Double = 0
+
+    /// 盘面边长占整枚徽章的比例：外轮廓与盘面之间留出银边
+    private static let faceScale: CGFloat = 0.93
+
+    var body: some View {
+        let hex = RoundedPolygon(points: BadgeForm.hexagonPoints, corner: BadgeForm.hexagonCorner)
+        ZStack {
+            if isEarned {
+                hex.fill(monthlyRim(BadgeMetal.silver.shading, lightShift: lightShift))
+                face(month: badge.monthlyYearMonth?.month ?? 0, year: badge.monthlyYearMonth?.year ?? 0)
+                hex.stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.55), Color.white.opacity(0.05), Color.black.opacity(0.30)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: max(0.8, size * 0.01)
+                )
+            } else {
+                locked(month: badge.monthlyYearMonth?.month ?? 0, year: badge.monthlyYearMonth?.year ?? 0)
+            }
+        }
+        .frame(width: size, height: size)
+        .shadow(color: isEarned ? Color.white.opacity(0.10) : .clear, radius: size * 0.07, y: size * 0.02)
+    }
+
+    /// 已获得盘面：搪瓷渐变底 + 银描边大月份数字 + 右下钢灰斜切角（刻年份）+ 分隔银缝
+    private func face(month: Int, year: Int) -> some View {
+        let faceSize = size * Self.faceScale
+        let hex = RoundedPolygon(points: BadgeForm.hexagonPoints, corner: BadgeForm.hexagonCorner)
+        let tint = badge.tint.gradientColors[0]
+        let silver = BadgeMetal.silver.shading
+        return ZStack {
+            // 搪瓷受光：右上亮、左下暗
+            LinearGradient(
+                colors: [tint.mixed(with: .white, ratio: 0.20), tint, tint.mixed(with: .black, ratio: 0.18)],
+                startPoint: .topTrailing,
+                endPoint: .bottomLeading
+            )
+            monthNumbers(month, faceSize: faceSize, fill: nil, stroke: silver.base)
+            MonthlyPlateShape()
+                .fill(plateShading)
+            yearMark(year, faceSize: faceSize, stroke: silver.base.mixed(with: silver.deep, ratio: 0.3))
+            MonthlySeams()
+                .stroke(silver.base.mixed(with: .white, ratio: 0.35), lineWidth: faceSize * 0.021)
+        }
+        .frame(width: faceSize, height: faceSize)
+        .clipShape(hex)
+        .overlay {
+            hex.stroke(Color.black.opacity(0.35), lineWidth: size * 0.012)
+        }
+    }
+
+    /// 未获得：灰框灰面，月份数字、斜缝与年份都是暗灰浮雕
+    private func locked(month: Int, year: Int) -> some View {
+        let hex = RoundedPolygon(points: BadgeForm.hexagonPoints, corner: BadgeForm.hexagonCorner)
+        let faceSize = size * Self.faceScale
+        let gray = Color(white: 0.23)
+        return ZStack {
+            hex.fill(Color(white: 0.115))
+            ZStack {
+                monthNumbers(month, faceSize: faceSize, fill: gray, stroke: gray)
+                MonthlyPlateShape()
+                    .fill(Color(white: 0.01))
+                yearMark(year, faceSize: faceSize, stroke: gray)
+                MonthlySeams()
+                    .stroke(gray, lineWidth: faceSize * 0.021)
+            }
+            .frame(width: faceSize, height: faceSize)
+            .clipShape(hex)
+            hex.stroke(gray, lineWidth: size * 0.028)
+        }
+    }
+
+    /// 银环受光：亮弧只占右上到顶一面，从右下急转暗（参考图逐角度实测），随翻转转动
+    private func monthlyRim(_ silver: MedalShading, lightShift: Double) -> AngularGradient {
+        let dark = silver.deep.mixed(with: .black, ratio: 0.3)
+        return AngularGradient(
+            stops: [
+                .init(color: silver.highlight, location: 0.00),
+                .init(color: silver.highlight, location: 0.19),
+                .init(color: silver.base.mixed(with: dark, ratio: 0.55), location: 0.30),
+                .init(color: silver.base.mixed(with: dark, ratio: 0.95), location: 0.42),
+                .init(color: dark, location: 0.53),
+                .init(color: silver.base.mixed(with: dark, ratio: 0.85), location: 0.64),
+                .init(color: silver.base.mixed(with: dark, ratio: 0.25), location: 0.75),
+                .init(color: silver.highlight, location: 0.81),
+                .init(color: silver.highlight, location: 1.00)
+            ],
+            center: .center,
+            angle: .degrees(310 + lightShift)
+        )
+    }
+
+    /// 钢灰斜切角：左下暗、往右上渐亮
+    private var plateShading: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: Color(white: 0.29), location: 0.0),
+                .init(color: Color(white: 0.40), location: 0.5),
+                .init(color: Color(white: 0.52), location: 1.0)
+            ],
+            startPoint: .bottomLeading,
+            endPoint: .topTrailing
+        )
+    }
+
+    /// 斜切角上的年份：圆体描边字沿斜缝倾斜（约与缝平行），两端和字顶被盘缘、斜缝裁掉
+    private func yearMark(_ year: Int, faceSize: CGFloat, stroke: Color) -> some View {
+        BadgeOutlineText(
+            text: "\(year)",
+            fontSize: faceSize * 0.30,
+            weight: .heavy,
+            design: .rounded,
+            fill: nil,
+            stroke: stroke,
+            strokeWidth: faceSize * 0.013
+        )
+        .rotationEffect(.degrees(-30))
+        .position(x: faceSize * 0.60, y: faceSize * 0.67)
+        .clipShape(MonthlyPlateShape())
+    }
+
+    /// 月份数字按 Fitness 的排法：「1」是整高竖条，「0」是圆环，其余是窄体粗描边数字；
+    /// 一位数撑满盘面，两位数沿左条右字排
+    @ViewBuilder
+    private func monthNumbers(_ month: Int, faceSize: CGFloat, fill: Color?, stroke: Color) -> some View {
+        switch month {
+        case 1:
+            bar(cx: 0.358, faceSize: faceSize, color: stroke, width: 0.032)
+        case 10:
+            ZStack(alignment: .topLeading) {
+                bar(cx: 0.228, faceSize: faceSize, color: stroke)
+                Circle()
+                    .stroke(stroke, lineWidth: faceSize * 0.030)
+                    .frame(width: faceSize * 0.49, height: faceSize * 0.49)
+                    .position(x: faceSize * 0.600, y: faceSize * 0.356)
+            }
+        case 11:
+            ZStack(alignment: .topLeading) {
+                bar(cx: 0.228, faceSize: faceSize, color: stroke)
+                bar(cx: 0.50, faceSize: faceSize, color: stroke)
+            }
+        case 12:
+            ZStack(alignment: .topLeading) {
+                bar(cx: 0.228, faceSize: faceSize, color: stroke)
+                BadgeOutlineText(
+                    text: "2",
+                    fontSize: faceSize * 0.78,
+                    weight: .heavy,
+                    design: .default,
+                    fontWidth: .condensed,
+                    fill: fill,
+                    stroke: stroke,
+                    strokeWidth: faceSize * 0.032
+                )
+                .position(x: faceSize * 0.47, y: faceSize * 0.25)
+            }
+        default:
+            BadgeOutlineText(
+                text: "\(month)",
+                fontSize: faceSize * 0.78,
+                weight: .heavy,
+                design: .default,
+                fontWidth: .condensed,
+                fill: fill,
+                stroke: stroke,
+                strokeWidth: faceSize * 0.032
+            )
+            .position(x: faceSize * 0.391, y: faceSize * 0.426)
+        }
+    }
+
+    /// 「1」的竖条：上下都被盘面轮廓裁掉，只留中间一段
+    private func bar(cx: CGFloat, faceSize: CGFloat, color: Color, width: CGFloat = 0.035) -> some View {
+        Rectangle()
+            .fill(color)
+            .frame(width: faceSize * width, height: faceSize * 1.2)
+            .position(x: faceSize * cx, y: faceSize * 0.5)
+    }
+}
+
+/// 月度徽章盘面上的斜缝：左下到右上，分隔搪瓷面与钢灰斜切角
+private struct MonthlySeams: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        var path = Path()
+        path.move(to: p(-0.10, 0.996))
+        path.addLine(to: p(1.10, 0.307))
+        return path
+    }
+}
+
+/// 月度徽章右下角的钢灰斜切角：斜缝以下区域
+private struct MonthlyPlateShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        var path = Path()
+        path.move(to: p(-0.10, 0.996))
+        path.addLine(to: p(1.10, 0.307))
+        path.addLine(to: p(1.10, 1.10))
+        path.addLine(to: p(-0.10, 1.10))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 描边文字：Canvas 里沿圆周先铺一圈描边色再盖面色——月度徽章的大数字与年份
+/// fill 为 nil 时把中间挖空，只留描边透出底下的搪瓷色（参考 Fitness 月份数字）
+private struct BadgeOutlineText: View {
+    let text: String
+    let fontSize: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+    var fontWidth: Font.Width = .standard
+    let fill: Color?
+    let stroke: Color
+    let strokeWidth: CGFloat
+
+    var body: some View {
+        Canvas { context, size in
+            let font = Font.system(size: fontSize, weight: weight, design: design).width(fontWidth)
+            let center = CGPoint(x: size.width / 2, y: size.height / 2)
+            // 步长取 1.2pt 让相邻描边副本略有重叠，小字号也描得实
+            let steps = max(8, Int(2 * .pi * max(strokeWidth, 1) / 1.2))
+            let outline = context.resolve(Text(text).font(font).foregroundStyle(stroke))
+            let body = context.resolve(Text(text).font(font).foregroundStyle(fill ?? .white))
+            context.drawLayer { layer in
+                for i in 0..<steps {
+                    let angle = Double(i) / Double(steps) * 2 * .pi
+                    layer.draw(
+                        outline,
+                        at: CGPoint(x: center.x + strokeWidth * cos(angle), y: center.y + strokeWidth * sin(angle)),
+                        anchor: .center
+                    )
+                }
+                if fill == nil {
+                    layer.blendMode = .destinationOut
+                }
+                layer.draw(body, at: center, anchor: .center)
+            }
+        }
+        .frame(width: width, height: height)
+    }
+
+    /// 圆体粗数字每字约占 0.66 字号宽，两侧各留描边与余量
+    private var width: CGFloat {
+        fontSize * (CGFloat(text.count) * 0.66 + 0.24) + strokeWidth * 2
+    }
+
+    private var height: CGFloat {
+        fontSize * 1.3 + strokeWidth * 2
     }
 }
 
 // MARK: - 金属着色
 
-/// 一枚奖牌的金属明暗：高光 / 本色 / 暗部 + 光晕
+/// 一枚奖牌的金属明暗：高光 / 本色 / 暗部 + 光晕，以及暗色盘面渐变的亮端与暗端
 private struct MedalShading {
     let highlight: Color
     let base: Color
     let deep: Color
     let glow: Color
+    let faceLight: Color
+    let faceDark: Color
+}
+
+/// 外环的金属光泽：角向渐变，对角两处高光；lightShift 让高光随徽章翻转转动
+private func metalRim(_ shading: MedalShading, lightShift: Double) -> AngularGradient {
+    AngularGradient(
+        stops: [
+            .init(color: shading.highlight, location: 0.00),
+            .init(color: shading.base, location: 0.09),
+            .init(color: shading.deep, location: 0.24),
+            .init(color: shading.base, location: 0.38),
+            .init(color: shading.highlight, location: 0.50),
+            .init(color: shading.base, location: 0.59),
+            .init(color: shading.deep, location: 0.74),
+            .init(color: shading.base, location: 0.88),
+            .init(color: shading.highlight, location: 1.00)
+        ],
+        center: .center,
+        angle: .degrees(225 + lightShift)
+    )
 }
 
 private extension BadgeMetal {
-    /// 铜 / 银 / 金的 [高光, 本色, 暗部, 光晕]（深色底上调校）
-    var colors: [Color] {
+    /// 铜 / 银 / 金的金属色 + 对应盘面（金铜暖灰、银冷蓝灰，取自 Fitness 徽章实测配色）
+    var shading: MedalShading {
         switch self {
         case .gold:
-            [
-                Color(red: 1.0, green: 0.95, blue: 0.70),
-                Color(red: 1.0, green: 0.78, blue: 0.27),
-                Color(red: 0.60, green: 0.37, blue: 0.03),
-                Color(red: 1.0, green: 0.72, blue: 0.20)
-            ]
+            MedalShading(
+                highlight: Color(red: 1.0, green: 0.97, blue: 0.66),
+                base: Color(red: 0.96, green: 0.80, blue: 0.32),
+                deep: Color(red: 0.47, green: 0.39, blue: 0.15),
+                glow: Color(red: 1.0, green: 0.80, blue: 0.28),
+                faceLight: Color(red: 0.20, green: 0.185, blue: 0.155),
+                faceDark: Color(red: 0.105, green: 0.098, blue: 0.083)
+            )
         case .silver:
-            [
-                Color(red: 0.98, green: 0.99, blue: 1.0),
-                Color(red: 0.77, green: 0.80, blue: 0.86),
-                Color(red: 0.36, green: 0.40, blue: 0.47),
-                Color(red: 0.72, green: 0.78, blue: 0.88)
-            ]
+            MedalShading(
+                highlight: Color(red: 0.97, green: 0.98, blue: 1.0),
+                base: Color(red: 0.78, green: 0.82, blue: 0.88),
+                deep: Color(red: 0.36, green: 0.40, blue: 0.47),
+                glow: Color(red: 0.72, green: 0.78, blue: 0.88),
+                faceLight: Color(red: 0.155, green: 0.18, blue: 0.195),
+                faceDark: Color(red: 0.082, green: 0.098, blue: 0.107)
+            )
         case .bronze:
-            [
-                Color(red: 1.0, green: 0.82, blue: 0.64),
-                Color(red: 0.86, green: 0.56, blue: 0.32),
-                Color(red: 0.45, green: 0.25, blue: 0.10),
-                Color(red: 0.85, green: 0.55, blue: 0.30)
-            ]
+            MedalShading(
+                highlight: Color(red: 1.0, green: 0.86, blue: 0.68),
+                base: Color(red: 0.86, green: 0.57, blue: 0.32),
+                deep: Color(red: 0.42, green: 0.24, blue: 0.10),
+                glow: Color(red: 0.86, green: 0.55, blue: 0.30),
+                faceLight: Color(red: 0.20, green: 0.165, blue: 0.13),
+                faceDark: Color(red: 0.105, green: 0.085, blue: 0.065)
+            )
         }
     }
 }
 
 private extension AchievementBadge {
-    /// 金属档用金银铜；其余徽章从 tint 起止色派生高光 / 暗部，去掉塑料感的浅→深两色渐变
+    /// 金属档用金银铜；其余徽章从 tint 派生金属三色，盘面带一点色调
     var shading: MedalShading {
-        if let metal {
-            let c = metal.colors
-            return MedalShading(highlight: c[0], base: c[1], deep: c[2], glow: c[3])
-        }
+        if let metal { return metal.shading }
         let c = tint.gradientColors
         return MedalShading(
-            highlight: c[0].mixed(with: .white, ratio: 0.45),
+            highlight: c[0].mixed(with: .white, ratio: 0.5),
             base: c[0],
             deep: c[1].mixed(with: .black, ratio: 0.35),
-            glow: c[1]
+            glow: c[1],
+            faceLight: Color(red: 0.15, green: 0.155, blue: 0.165).mixed(with: c[0], ratio: 0.08),
+            faceDark: Color(red: 0.085, green: 0.088, blue: 0.095).mixed(with: c[0], ratio: 0.04)
         )
     }
 }
 
-private extension Color {
-    /// 按比例混入另一色（ratio=1 取 other），派生金属高光 / 暗部
+extension Color {
+    /// 按比例混入另一色（ratio=1 取 other），派生金属高光 / 暗部 / 盘面
     func mixed(with other: Color, ratio: CGFloat) -> Color {
         let a = UIColor(self)
         let b = UIColor(other)
@@ -231,7 +515,7 @@ private extension Color {
 
 /// 某轮廓下内芯 / 徽标的几何参数（比例均相对边长）
 private struct FormMetrics {
-    /// 内芯相对外轮廓的缩放，留出金属边
+    /// 内芯相对外轮廓的缩放，留出约 4% 的细金属环
     var innerScale: CGFloat
     /// 内芯缩放锚点，取形心附近，保证四周留边均匀
     var anchor: UnitPoint
@@ -246,23 +530,23 @@ extension BadgeForm {
     fileprivate var metrics: FormMetrics {
         switch self {
         case .circle:
-            FormMetrics(innerScale: 0.79, anchor: .center, emblemOffset: .zero, emblemScale: 1, waveBaselines: (0.60, 0.72))
+            FormMetrics(innerScale: 0.92, anchor: .center, emblemOffset: .zero, emblemScale: 1, waveBaselines: (0.60, 0.72))
         case .roundedRect:
-            FormMetrics(innerScale: 0.80, anchor: .center, emblemOffset: .zero, emblemScale: 1, waveBaselines: (0.60, 0.72))
+            FormMetrics(innerScale: 0.92, anchor: .center, emblemOffset: .zero, emblemScale: 1, waveBaselines: (0.60, 0.72))
         case .triangle:
             // 三角形形心偏下（0.633），绕形心缩内芯才能三边留边均匀
-            FormMetrics(innerScale: 0.686, anchor: UnitPoint(x: 0.5, y: 0.633), emblemOffset: CGSize(width: 0, height: 0.12), emblemScale: 0.78, waveBaselines: (0.62, 0.72))
+            FormMetrics(innerScale: 0.85, anchor: UnitPoint(x: 0.5, y: 0.633), emblemOffset: CGSize(width: 0, height: 0.12), emblemScale: 0.90, waveBaselines: (0.62, 0.72))
         case .shield:
-            FormMetrics(innerScale: 0.80, anchor: .center, emblemOffset: .zero, emblemScale: 0.92, waveBaselines: (0.58, 0.70))
+            FormMetrics(innerScale: 0.91, anchor: .center, emblemOffset: .zero, emblemScale: 0.98, waveBaselines: (0.58, 0.70))
         case .hexagon:
-            FormMetrics(innerScale: 0.775, anchor: .center, emblemOffset: .zero, emblemScale: 0.95, waveBaselines: (0.60, 0.72))
+            FormMetrics(innerScale: 0.90, anchor: .center, emblemOffset: .zero, emblemScale: 1, waveBaselines: (0.60, 0.72))
         case .diamond:
             // 菱形内芯只有中间一半宽，徽标缩小、水波上移才看得见
-            FormMetrics(innerScale: 0.717, anchor: .center, emblemOffset: .zero, emblemScale: 0.76, waveBaselines: (0.56, 0.64))
+            FormMetrics(innerScale: 0.875, anchor: .center, emblemOffset: .zero, emblemScale: 0.88, waveBaselines: (0.56, 0.64))
         }
     }
 
-    fileprivate func outline(size: CGFloat) -> AnyShape {
+    func outline(size: CGFloat) -> AnyShape {
         switch self {
         case .circle:
             AnyShape(Circle())
@@ -273,7 +557,7 @@ extension BadgeForm {
         case .shield:
             AnyShape(ShieldShape())
         case .hexagon:
-            AnyShape(RoundedPolygon(points: Self.hexagonPoints, corner: 0.08))
+            AnyShape(RoundedPolygon(points: Self.hexagonPoints, corner: Self.hexagonCorner))
         case .diamond:
             AnyShape(RoundedPolygon(points: Self.diamondPoints, corner: 0.10))
         }
@@ -286,14 +570,17 @@ extension BadgeForm {
         CGPoint(x: 0.07, y: 0.92)
     ]
 
-    private static let hexagonPoints: [CGPoint] = [
-        CGPoint(x: 0.5, y: 0.04),
-        CGPoint(x: 0.90, y: 0.27),
-        CGPoint(x: 0.90, y: 0.73),
-        CGPoint(x: 0.5, y: 0.96),
-        CGPoint(x: 0.10, y: 0.73),
-        CGPoint(x: 0.10, y: 0.27)
+    /// 尖顶六边形：圆角裁后可见高宽比 1.108、竖边占可见高三成、斜边外推断角在 0.257，按 Fitness 月度徽章实测
+    fileprivate static let hexagonPoints: [CGPoint] = [
+        CGPoint(x: 0.5, y: 0.040),
+        CGPoint(x: 0.90, y: 0.285),
+        CGPoint(x: 0.90, y: 0.715),
+        CGPoint(x: 0.5, y: 0.960),
+        CGPoint(x: 0.10, y: 0.715),
+        CGPoint(x: 0.10, y: 0.285)
     ]
+
+    fileprivate static let hexagonCorner: CGFloat = 0.066
 
     private static let diamondPoints: [CGPoint] = [
         CGPoint(x: 0.5, y: 0.05),

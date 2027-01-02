@@ -36,8 +36,8 @@ struct RecordsView: View {
             .navigationDestination(isPresented: $showAchievements) {
                 AchievementsView()
             }
-            .sheet(item: $selectedBadge) { status in
-                BadgeDetailSheet(status: status)
+            .fullScreenCover(item: $selectedBadge) { status in
+                BadgeDetailView(status: status)
             }
             .sheet(item: $sharePayload) { payload in
                 SharePreviewSheet(image: payload.image, accessibilityLabel: "纪录分享预览", isLongImage: true)

@@ -1,0 +1,335 @@
+import SwiftUI
+
+/// 徽章详情全屏页：大徽章居中，左右拖动绕 Y 轴翻转看背面（刻着赢得日期）
+/// 松手按甩动速度预测落点，带弹簧惯性停到最近的一面（正面或背面）
+struct BadgeDetailView: View {
+    let status: BadgeStatus
+
+    @Environment(\.dismiss) private var dismiss
+    /// 当前绕 Y 轴的角度（度）：0 = 正面，180 = 背面
+    @State private var yaw: Double
+    /// 本次拖动开始时的 yaw，拖动中在它基础上累加位移
+    @State private var dragBase: Double?
+
+    private let badgeSize: CGFloat = 280
+    /// 水平拖动 1pt 转过的角度
+    private static let degreesPerPoint: Double = 0.8
+    private static let settle = Animation.spring(response: 0.9, dampingFraction: 0.85)
+
+    init(status: BadgeStatus) {
+        self.status = status
+        _yaw = State(initialValue: DebugLaunch.badgeYaw ?? 0)
+    }
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            VStack(spacing: 0) {
+                topBar
+                Spacer(minLength: 0)
+                stage
+                hint
+                Spacer(minLength: 0)
+                info
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 44)
+        }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Spacer()
+            SheetGlassButton(label: "关闭") { dismiss() } content: {
+                Image(systemName: "xmark")
+            }
+        }
+        .padding(.top, 12)
+    }
+
+    /// 翻转中的徽章：按当前角度渲染正面或背面（背面比正面多转 180°），金属受光角跟着转角走
+    private var stage: some View {
+        let angle = BadgeSpin.normalized(yaw)
+        let backAngle = angle > 0 ? angle - 180 : angle + 180
+        let showsBack = status.isEarned && BadgeSpin.showsBack(angle)
+        return ZStack {
+            if showsBack, let date = status.earnedDate {
+                BadgeBackView(badge: status.badge, earnedDate: date, size: badgeSize, lightShift: backAngle)
+                    .rotation3DEffect(.degrees(backAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+            } else {
+                BadgeMedalView(badge: status.badge, size: badgeSize, isEarned: status.isEarned, lightShift: angle)
+                    .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+            }
+        }
+        .frame(width: badgeSize, height: badgeSize)
+        .contentShape(Rectangle())
+        .gesture(spinGesture, isEnabled: status.isEarned)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityHint(status.isEarned ? "左右拖动可翻转徽章查看背面" : "")
+        .accessibilityAction(named: Text("翻转")) {
+            if status.isEarned { flip() }
+        }
+    }
+
+    @ViewBuilder
+    private var hint: some View {
+        if status.isEarned {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.left.and.right")
+                Text("左右拖动翻转")
+            }
+            .font(.footnote)
+            .foregroundStyle(.tertiary)
+            .padding(.top, 22)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var info: some View {
+        VStack(spacing: 8) {
+            Text(status.badge.category.title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Text(status.badge.name)
+                .font(.title.weight(.bold))
+                .multilineTextAlignment(.center)
+            if let date = status.earnedDate {
+                Text("你因\(status.badge.detail)而赢得此奖章。")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Text("\(SwimFormat.fullDate(date)) 获得")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .monospacedDigit()
+                    .padding(.top, 2)
+            } else {
+                Text(status.badge.detail)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                lockedProgress
+                    .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var lockedProgress: some View {
+        if let progress = status.progress {
+            VStack(spacing: 6) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Theme.tertiaryFill)
+                        Capsule()
+                            .fill(Theme.accent)
+                            .frame(width: progress > 0 ? max(6, geo.size.width * min(max(progress, 0), 1)) : 0)
+                    }
+                }
+                .frame(width: 220, height: 6)
+                if let text = status.progressText {
+                    Text(text)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+        } else {
+            Text("尚未解锁")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// 横向拖动改 yaw；松手按 predictedEndTranslation 甩动落点，停到最近的整面
+    private var spinGesture: some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                if dragBase == nil { dragBase = yaw }
+                yaw = (dragBase ?? yaw) + Double(value.translation.width) * Self.degreesPerPoint
+            }
+            .onEnded { value in
+                let base = dragBase ?? yaw
+                dragBase = nil
+                let projected = base + Double(value.predictedEndTranslation.width) * Self.degreesPerPoint
+                withAnimation(Self.settle) {
+                    yaw = BadgeSpin.settlement(projected: projected)
+                }
+            }
+    }
+
+    private func flip() {
+        let settled = (yaw / 180).rounded() * 180
+        withAnimation(Self.settle) {
+            yaw = BadgeSpin.showsBack(settled) ? settled - 180 : settled + 180
+        }
+    }
+
+    private var accessibilityText: String {
+        if let date = status.earnedDate {
+            return "\(status.badge.name)徽章，\(SwimFormat.fullDate(date)) 获得"
+        }
+        return "\(status.badge.name)徽章，未解锁，\(status.progressText ?? status.badge.detail)"
+    }
+}
+
+/// 徽章翻面的角度数学：归一化到 (-180, 180]，甩动后停到最近的整面（180° 的整数倍）
+enum BadgeSpin {
+    /// 规约到 (-180, 180]：0 / ±360 为正面，±180 为背面
+    static func normalized(_ degrees: Double) -> Double {
+        var angle = degrees.truncatingRemainder(dividingBy: 360)
+        if angle > 180 { angle -= 360 }
+        if angle <= -180 { angle += 360 }
+        return angle
+    }
+
+    /// 越过侧面（±90°）后显示背面
+    static func showsBack(_ yaw: Double) -> Bool {
+        abs(normalized(yaw)) > 90
+    }
+
+    /// 按预测落点停到最近的整面
+    static func settlement(projected: Double) -> Double {
+        (projected / 180).rounded() * 180
+    }
+}
+
+// MARK: - 背面
+
+/// 徽章背面：整面金属渐变 + 浮雕刻字（赢得日期 / 日期 / 泳迹字标）；月度挑战是银色六边形
+struct BadgeBackView: View {
+    let badge: AchievementBadge
+    let earnedDate: Date
+    var size: CGFloat = 280
+    /// 背面自身坐标系里的受光角（度）
+    var lightShift: Double = 0
+
+    var body: some View {
+        let outline = badge.form.outline(size: size)
+        let shading = badge.backShading
+        let content = badge.form.backContent
+        ZStack {
+            outline.fill(
+                RadialGradient(
+                    colors: [shading.center, shading.center.mixed(with: shading.edge, ratio: 0.6), shading.edge],
+                    center: UnitPoint(x: 0.5, y: 0.42),
+                    startRadius: 0,
+                    endRadius: size * 0.66
+                )
+            )
+            // 角向明暗让整面金属有反光流动感，随翻转转动
+            outline.fill(
+                AngularGradient(
+                    stops: [
+                        // 首尾同色，角向渐变在 0/1 接缝处才不会出现硬边
+                        .init(color: .white.opacity(0.16), location: 0.00),
+                        .init(color: .clear, location: 0.14),
+                        .init(color: .black.opacity(0.18), location: 0.33),
+                        .init(color: .clear, location: 0.47),
+                        .init(color: .white.opacity(0.14), location: 0.55),
+                        .init(color: .clear, location: 0.68),
+                        .init(color: .black.opacity(0.16), location: 0.84),
+                        .init(color: .white.opacity(0.16), location: 1.00)
+                    ],
+                    center: .center,
+                    angle: .degrees(210 + lightShift)
+                )
+            )
+            outline.stroke(Color.black.opacity(0.32), lineWidth: max(1, size * 0.008))
+            engraved(shading)
+                .scaleEffect(content.scale)
+                .offset(y: size * content.offsetY)
+        }
+        .frame(width: size, height: size)
+    }
+
+    /// 浮雕刻字：小字「赢得日期」+ 大字日期 + 底部泳迹字标
+    private func engraved(_ shading: BackShading) -> some View {
+        VStack(spacing: size * 0.014) {
+            Text("赢得日期")
+                .font(.system(size: size * 0.048, weight: .semibold))
+            Text(SwimFormat.fullDate(earnedDate))
+                .font(.system(size: size * 0.078, weight: .bold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text("泳迹")
+                .font(.system(size: size * 0.062, weight: .heavy))
+                .foregroundStyle(shading.mark)
+                .padding(.top, size * 0.03)
+        }
+        .foregroundStyle(shading.text)
+        .shadow(color: .black.opacity(0.35), radius: 0.5, y: size * 0.006)
+        .shadow(color: shading.mark.opacity(0.28), radius: 0.5, y: -size * 0.004)
+    }
+}
+
+/// 背面的配色：中心到边缘的金属渐变 + 刻字色 + 字标色
+private struct BackShading {
+    let center: Color
+    let edge: Color
+    let text: Color
+    let mark: Color
+}
+
+private extension AchievementBadge {
+    /// 背面整面金属：月度挑战用银，金属档用本档金属，其余用 tint
+    var backShading: BackShading {
+        if category == .monthly { return BadgeMetal.silver.backShading }
+        if let metal { return metal.backShading }
+        let c = tint.gradientColors
+        return BackShading(
+            center: c[0].mixed(with: .black, ratio: 0.08),
+            edge: c[0].mixed(with: .black, ratio: 0.42),
+            text: c[0].mixed(with: .white, ratio: 0.62),
+            mark: c[0].mixed(with: .white, ratio: 0.92)
+        )
+    }
+}
+
+private extension BadgeMetal {
+    /// 背面的整面金属色（金：中心 #b39e4c → 边缘 #736631，刻字 #edde6b）
+    var backShading: BackShading {
+        switch self {
+        case .gold:
+            BackShading(
+                center: Color(red: 0.70, green: 0.62, blue: 0.30),
+                edge: Color(red: 0.45, green: 0.40, blue: 0.19),
+                text: Color(red: 0.93, green: 0.87, blue: 0.42),
+                mark: Color(red: 1.0, green: 1.0, blue: 0.56)
+            )
+        case .silver:
+            BackShading(
+                center: Color(red: 0.62, green: 0.66, blue: 0.71),
+                edge: Color(red: 0.34, green: 0.38, blue: 0.43),
+                text: Color(red: 0.93, green: 0.96, blue: 0.99),
+                mark: Color(red: 1.0, green: 1.0, blue: 1.0)
+            )
+        case .bronze:
+            BackShading(
+                center: Color(red: 0.66, green: 0.45, blue: 0.28),
+                edge: Color(red: 0.37, green: 0.24, blue: 0.14),
+                text: Color(red: 0.96, green: 0.80, blue: 0.60),
+                mark: Color(red: 1.0, green: 0.90, blue: 0.76)
+            )
+        }
+    }
+}
+
+private extension BadgeForm {
+    /// 背面刻字的缩放与下移：尖角多的形状往中心收
+    var backContent: (scale: CGFloat, offsetY: CGFloat) {
+        switch self {
+        case .circle: (1.0, 0)
+        case .roundedRect: (0.98, 0)
+        case .triangle: (0.68, 0.10)
+        case .shield: (0.90, 0.02)
+        case .hexagon: (0.92, 0)
+        case .diamond: (0.80, 0)
+        }
+    }
+}

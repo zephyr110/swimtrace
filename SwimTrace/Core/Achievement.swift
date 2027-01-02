@@ -66,6 +66,14 @@ struct AchievementBadge: Identifiable, Hashable {
     let form: BadgeForm
     /// 等级递进的系列徽章按档位取铜 / 银 / 金；独立徽章为 nil，沿用 tint
     var metal: BadgeMetal? = nil
+
+    /// 月度挑战徽章的年份与月份（id 形如 "monthly-2026-12"）；其他徽章为 nil
+    var monthlyYearMonth: (year: Int, month: Int)? {
+        let parts = id.split(separator: "-")
+        guard category == .monthly, parts.count == 3, parts[0] == "monthly",
+              let year = Int(parts[1]), let month = Int(parts[2]) else { return nil }
+        return (year, month)
+    }
 }
 
 struct BadgeStatus: Identifiable {

@@ -41,8 +41,8 @@ struct AchievementsView: View {
         .background(Theme.background)
         .navigationTitle("成就徽章")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $selected) { status in
-            BadgeDetailSheet(status: status)
+        .fullScreenCover(item: $selected) { status in
+            BadgeDetailView(status: status)
         }
         .onAppear {
             guard let id = DebugLaunch.achievementDetailID, !didAutoOpen else { return }
@@ -110,7 +110,7 @@ private struct BadgeCell: View {
                 BadgeMedalView(badge: status.badge, size: 76, isEarned: status.isEarned)
                 Text(status.badge.name)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(status.isEarned ? .primary : .secondary)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 Text(subline)
@@ -119,6 +119,18 @@ private struct BadgeCell: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                if !status.isEarned, let progress = status.progress {
+                    // 仿 Fitness 网格：未解锁徽章在文字下加一条细进度条
+                    Capsule()
+                        .fill(Theme.tertiaryFill)
+                        .frame(width: 56, height: 3.5)
+                        .overlay(alignment: .leading) {
+                            Capsule()
+                                .fill(Theme.accent)
+                                .frame(width: progress > 0 ? max(3, 56 * min(progress, 1)) : 0)
+                        }
+                        .padding(.top, 1)
+                }
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -141,70 +153,5 @@ private struct BadgeCell: View {
             return "\(status.badge.name)，\(SwimFormat.fullDate(date)) 获得"
         }
         return "\(status.badge.name)，未解锁，\(status.progressText ?? status.badge.detail)"
-    }
-}
-
-/// 徽章详情：大号奖牌 + 获得日期或进度 + 条件说明
-struct BadgeDetailSheet: View {
-    let status: BadgeStatus
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text(status.badge.category.title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.top, 24)
-            BadgeMedalView(badge: status.badge, size: 148, isEarned: status.isEarned)
-                .padding(.top, 20)
-            Text(status.badge.name)
-                .font(.title2.weight(.bold))
-                .padding(.top, 18)
-            statusLine
-                .padding(.top, 6)
-            Text(status.badge.detail)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.top, 10)
-                .padding(.horizontal, 12)
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 24)
-        .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
-    }
-
-    @ViewBuilder
-    private var statusLine: some View {
-        if let date = status.earnedDate {
-            Text("\(SwimFormat.fullDate(date)) 获得")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.accent)
-                .monospacedDigit()
-        } else if let progress = status.progress {
-            VStack(spacing: 6) {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(Theme.tertiaryFill)
-                        Capsule()
-                            .fill(Theme.accent)
-                            .frame(width: progress > 0 ? max(6, geo.size.width * progress) : 0)
-                    }
-                }
-                .frame(width: 200, height: 6)
-                if let text = status.progressText {
-                    Text(text)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            }
-        } else {
-            Text("尚未解锁")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-        }
     }
 }

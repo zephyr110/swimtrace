@@ -86,6 +86,11 @@ enum DebugLaunch {
         value(after: "-achievementDetail")
     }
 
+    /// 徽章详情页的初始翻转角（度），截图看背面 / 侧转用
+    static var badgeYaw: Double? {
+        value(after: "-badgeYaw").flatMap(Double.init)
+    }
+
     static var historyDetailWorkoutID: UUID? {
         value(after: "-historyDetail").flatMap(UUID.init(uuidString:))
     }
