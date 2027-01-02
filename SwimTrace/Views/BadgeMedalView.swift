@@ -128,9 +128,7 @@ struct BadgeMedalView: View {
                 .lineLimit(1)
                 .padding(.horizontal, size * 0.12)
         case .glyph(let glyph):
-            // 与 .symbol 字号 size*0.37 的观感对齐：SF Symbol 字形只占字号框约六成
-            StrokeGlyphView(glyph: glyph)
-                .frame(width: size * 0.46, height: size * 0.46)
+            StrokeWordmarkView(glyph: glyph, size: size)
         }
     }
 
@@ -640,6 +638,14 @@ extension BadgeForm {
         case .diamond:
             // 菱形内芯只有中间一半宽，徽标缩小、水波上移才看得见
             FormMetrics(innerScale: 0.875, anchor: .center, emblemOffset: .zero, emblemScale: 0.88, waveBaselines: (0.56, 0.64))
+        case .roundShield:
+            FormMetrics(innerScale: 0.88, anchor: UnitPoint(x: 0.5, y: 0.48), emblemOffset: CGSize(width: 0, height: 0.015), emblemScale: 0.98, waveBaselines: (0.60, 0.72))
+        case .tile:
+            FormMetrics(innerScale: 0.88, anchor: UnitPoint(x: 0.5, y: 0.54), emblemOffset: CGSize(width: 0, height: 0.045), emblemScale: 0.98, waveBaselines: (0.60, 0.72))
+        case .pentagon:
+            FormMetrics(innerScale: 0.88, anchor: UnitPoint(x: 0.5, y: 0.50), emblemOffset: CGSize(width: 0, height: 0.05), emblemScale: 0.98, waveBaselines: (0.60, 0.72))
+        case .deltaShield:
+            FormMetrics(innerScale: 0.88, anchor: UnitPoint(x: 0.5, y: 0.46), emblemOffset: CGSize(width: 0, height: -0.03), emblemScale: 0.98, waveBaselines: (0.60, 0.72))
         }
     }
 
@@ -657,6 +663,14 @@ extension BadgeForm {
             AnyShape(RoundedPolygon(points: Self.hexagonPoints, corner: Self.hexagonCorner))
         case .diamond:
             AnyShape(RoundedPolygon(points: Self.diamondPoints, corner: 0.10))
+        case .roundShield:
+            AnyShape(RoundShieldShape())
+        case .tile:
+            AnyShape(TileShape())
+        case .pentagon:
+            AnyShape(RoundedPolygon(points: Self.pentagonPoints, corner: Self.pentagonCorner))
+        case .deltaShield:
+            AnyShape(DeltaShieldShape())
         }
     }
 
@@ -685,6 +699,77 @@ extension BadgeForm {
         CGPoint(x: 0.5, y: 0.95),
         CGPoint(x: 0.05, y: 0.5)
     ]
+
+    /// 尖顶房形五边形：屋顶两坡 + 直立两侧 + 平底，底宽给「BACK / STROKE」字标留位
+    fileprivate static let pentagonPoints: [CGPoint] = [
+        CGPoint(x: 0.50, y: 0.050),
+        CGPoint(x: 0.94, y: 0.360),
+        CGPoint(x: 0.94, y: 0.930),
+        CGPoint(x: 0.06, y: 0.930),
+        CGPoint(x: 0.06, y: 0.360)
+    ]
+
+    fileprivate static let pentagonCorner: CGFloat = 0.095
+}
+
+/// 圆形盾：上半圆 + 两侧弧边收到底部尖角（自由泳徽章轮廓）
+private struct RoundShieldShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        var path = Path()
+        path.move(to: p(0.06, 0.46))
+        path.addArc(
+            center: p(0.50, 0.46),
+            radius: rect.width * 0.44,
+            startAngle: .degrees(180),
+            endAngle: .degrees(360),
+            clockwise: false
+        )
+        path.addCurve(to: p(0.50, 0.95), control1: p(0.94, 0.66), control2: p(0.70, 0.90))
+        path.addCurve(to: p(0.06, 0.46), control1: p(0.30, 0.90), control2: p(0.06, 0.66))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 瓦片形：平顶圆角 + 直侧边 + 下垂弧底，像一张挂着的屋瓦（蛙泳徽章轮廓）
+private struct TileShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        var path = Path()
+        path.move(to: p(0.17, 0.14))
+        path.addLine(to: p(0.83, 0.14))
+        path.addQuadCurve(to: p(0.94, 0.25), control: p(0.94, 0.14))
+        path.addLine(to: p(0.94, 0.66))
+        path.addCurve(to: p(0.50, 0.95), control1: p(0.94, 0.86), control2: p(0.76, 0.95))
+        path.addCurve(to: p(0.06, 0.66), control1: p(0.24, 0.95), control2: p(0.06, 0.86))
+        path.addLine(to: p(0.06, 0.25))
+        path.addQuadCurve(to: p(0.17, 0.14), control: p(0.06, 0.14))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 三角盾：微拱平顶 + 外鼓弧侧收到底部尖角，倒三角的盾式变体（蝶泳徽章轮廓）
+private struct DeltaShieldShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        var path = Path()
+        path.move(to: p(0.50, 0.955))
+        path.addCurve(to: p(0.915, 0.185), control1: p(0.68, 0.74), control2: p(0.87, 0.44))
+        path.addQuadCurve(to: p(0.855, 0.108), control: p(0.945, 0.115))
+        path.addQuadCurve(to: p(0.145, 0.108), control: p(0.50, 0.045))
+        path.addQuadCurve(to: p(0.085, 0.185), control: p(0.055, 0.115))
+        path.addCurve(to: p(0.50, 0.955), control1: p(0.13, 0.44), control2: p(0.32, 0.74))
+        path.closeSubpath()
+        return path
+    }
 }
 
 /// 圆角多边形：每个顶点沿两条邻边各退让一段，再用二次曲线过原顶点

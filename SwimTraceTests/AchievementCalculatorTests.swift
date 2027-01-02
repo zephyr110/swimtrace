@@ -306,19 +306,19 @@ final class AchievementCalculatorTests: XCTestCase {
 
     func testBadgeFormsSpreadAcrossCatalog() {
         let forms = Set(AchievementCalculator.catalog.map(\.form))
-        XCTAssertEqual(forms, Set([.circle, .roundedRect, .triangle, .shield, .diamond]))
+        XCTAssertEqual(forms, Set([.circle, .roundedRect, .triangle, .shield, .diamond, .roundShield, .tile, .pentagon, .deltaShield]))
         XCTAssertEqual(AchievementCalculator.monthlyBadge(year: 2026, month: 12).form, .hexagon)
         // 同一等级系列共用一种轮廓
         let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
         XCTAssertEqual(byID["single-1k"]?.form, byID["single-3k"]?.form)
         XCTAssertEqual(byID["total-10k"]?.form, byID["total-100k"]?.form)
         XCTAssertEqual(byID["streak-4"]?.form, byID["streak-26"]?.form)
-        // 四枚泳姿专项同一轮廓
+        // 四枚泳姿专项各用一种异形轮廓，不重样
         let strokeForms = Set(
             ["stroke-freestyle", "stroke-breaststroke", "stroke-backstroke", "stroke-butterfly"]
                 .compactMap { byID[$0]?.form }
         )
-        XCTAssertEqual(strokeForms, [.diamond])
+        XCTAssertEqual(strokeForms, [.roundShield, .tile, .pentagon, .deltaShield])
     }
 
     func testMetalTiersAndStrokeGlyphs() {
@@ -335,7 +335,7 @@ final class AchievementCalculatorTests: XCTestCase {
         for id in ["first-swim", "first-pb", "pb-10", "all-distances", "strokes-all", "open-water-first", "strait-english", "early-bird"] {
             XCTAssertNil(byID[id]?.metal, id)
         }
-        // 四式泳姿专项用自绘泳姿徽标
+        // 四式泳姿专项用英文双行字标
         XCTAssertEqual(byID["stroke-freestyle"]?.emblem, .glyph(.freestyle))
         XCTAssertEqual(byID["stroke-breaststroke"]?.emblem, .glyph(.breaststroke))
         XCTAssertEqual(byID["stroke-backstroke"]?.emblem, .glyph(.backstroke))
@@ -361,10 +361,10 @@ final class AchievementCalculatorTests: XCTestCase {
         for (id, name) in symbols {
             XCTAssertEqual(byID[id]?.emblem, .symbol(name), id)
         }
-        // 四式泳姿专项的 SF Symbols 没有，走自绘徽标
+        // 四式泳姿专项的 SF Symbols 没有，走英文双行字标
         for id in ["stroke-freestyle", "stroke-breaststroke", "stroke-backstroke", "stroke-butterfly"] {
             guard case .glyph = byID[id]?.emblem else {
-                return XCTFail("\(id) 应为自绘泳姿徽标")
+                return XCTFail("\(id) 应为泳姿字标")
             }
         }
     }

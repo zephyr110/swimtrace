@@ -422,6 +422,10 @@ private extension BadgeForm {
         case .shield: (0.90, 0.02)
         case .hexagon: (0.92, 0)
         case .diamond: (0.80, 0)
+        case .roundShield: (0.86, 0.02)
+        case .tile: (0.92, 0)
+        case .pentagon: (0.86, 0.05)
+        case .deltaShield: (0.80, -0.04)
         }
     }
 }
