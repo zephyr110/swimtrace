@@ -180,10 +180,11 @@ enum AchievementCalculator {
         + strokePaceBadges
         + [
             AchievementBadge(id: "strokes-all", category: .stroke, name: "全能泳士", detail: "五种泳姿各完成至少一次训练", emblem: .mark(.oneStrokeStar), tint: .gold, form: .diamond),
-            // 连续：档位同里程碑，铜 → 银 → 金
+            // 连续：铜 → 银 → 金 三档圆章，徽标依次是星火、新叶、骄阳；全年无休是最高荣誉，花边圆 + 飘带
             AchievementBadge(id: "streak-4", category: .streak, name: "坚持四周", detail: "连续 4 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .orange, form: .circle, metal: .bronze),
-            AchievementBadge(id: "streak-12", category: .streak, name: "坚持一季", detail: "连续 12 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .red, form: .circle, metal: .silver),
-            AchievementBadge(id: "streak-26", category: .streak, name: "半载不辍", detail: "连续 26 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .gold, form: .circle, metal: .gold),
+            AchievementBadge(id: "streak-12", category: .streak, name: "坚持一季", detail: "连续 12 周每周至少训练一次", emblem: .symbol("leaf.fill"), tint: .red, form: .circle, metal: .silver),
+            AchievementBadge(id: "streak-26", category: .streak, name: "半载不辍", detail: "连续 26 周每周至少训练一次", emblem: .symbol("sun.max.fill"), tint: .gold, form: .circle, metal: .gold),
+            AchievementBadge(id: "streak-52", category: .streak, name: "全年无休", detail: "连续 52 周每周至少训练一次", emblem: .symbol("infinity"), tint: .gold, form: .rosette, metal: .gold, accent: .ribbon),
             // 特色：公开水域圆角矩形，海峡横渡盾形（徽标是海峡地图剪影），晨泳三角（日出山峰）
             AchievementBadge(id: "open-water-first", category: .special, name: "公开水域初体验", detail: "完成第一次公开水域训练", emblem: .symbol("figure.open.water.swim"), tint: .aqua, form: .roundedRect)
         ]
@@ -497,6 +498,8 @@ enum AchievementCalculator {
             return streak(badge, threshold: 12, context: context)
         case "streak-26":
             return streak(badge, threshold: 26, context: context)
+        case "streak-52":
+            return streak(badge, threshold: 52, context: context)
 
         case "open-water-first":
             return earned(badge, at: context.sorted.first { $0.isOpenWater }?.date)

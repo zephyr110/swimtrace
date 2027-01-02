@@ -315,6 +315,23 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertEqual(partial["streak-4"]?.progressText, "已连续 3 / 4 周")
     }
 
+    func testFullYearStreakBadge() {
+        // 2026-01-05 是周一，连续 52 周每周练一次
+        let start = date(2026, 1, 5)
+        let workouts = (0..<52).map { week in
+            snap(calendar.date(byAdding: .day, value: week * 7, to: start)!, distance: 1000)
+        }
+        let s = statuses(workouts, now: date(2026, 12, 30))
+        XCTAssertEqual(s["streak-52"]?.badge.name, "全年无休")
+        XCTAssertEqual(s["streak-52"]?.earnedDate, calendar.date(byAdding: .day, value: 51 * 7, to: start))
+
+        // 少一周停在半载与全年之间：51 / 52
+        let partial = statuses(Array(workouts.dropLast()), now: date(2026, 12, 30))
+        XCTAssertNil(partial["streak-52"]?.earnedDate)
+        XCTAssertEqual(partial["streak-52"]?.progressText, "已连续 51 / 52 周")
+        XCTAssertEqual(partial["streak-52"]?.progress ?? 0, 51.0 / 52.0, accuracy: 0.0001)
+    }
+
     func testMonthlyChallengesPerMonth() {
         let workouts = [
             snap(date(2026, 10, 10), distance: 4000),
@@ -535,6 +552,7 @@ final class AchievementCalculatorTests: XCTestCase {
         let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
         XCTAssertEqual(byID["single-1k"]?.form, byID["single-3k"]?.form)
         XCTAssertEqual(byID["streak-4"]?.form, byID["streak-26"]?.form)
+        XCTAssertEqual(byID["streak-52"]?.form, .rosette)
         let totalForms = (1...10).compactMap { byID["total-\($0 * 100)k"]?.form }
         XCTAssertEqual(
             totalForms,
@@ -545,10 +563,12 @@ final class AchievementCalculatorTests: XCTestCase {
         // 点缀随段：铜同心圆环、银无、金飘带
         let totalAccents = (1...10).map { byID["total-\($0 * 100)k"]?.accent }
         XCTAssertEqual(totalAccents, [.rings, .rings, .rings, nil, nil, nil, .ribbon, .ribbon, .ribbon, .ribbon])
-        // 只有累计里程带点缀
+        // 点缀只给累计里程（铜同心圆环、金飘带）与连续最高档全年无休（飘带）
         let accented = AchievementCalculator.catalog.filter { $0.accent != nil }.map(\.id)
-        XCTAssertEqual(accented.count, 7)
-        XCTAssertTrue(accented.allSatisfy { $0.hasPrefix("total-") })
+        XCTAssertEqual(
+            accented,
+            (1...3).map { "total-\($0 * 100)k" } + (7...10).map { "total-\($0 * 100)k" } + ["streak-52"]
+        )
         // 四式泳姿竞速各用一种异形轮廓，不重样；同一泳姿的各项目沿用同一种
         let strokeForms = Set(
             ["stroke-freestyle-50-bronze", "stroke-breaststroke-100-bronze", "stroke-backstroke-100-bronze", "stroke-butterfly-100-bronze"]
@@ -569,6 +589,8 @@ final class AchievementCalculatorTests: XCTestCase {
         ] {
             XCTAssertEqual(ids.compactMap { byID[$0]?.metal }, [.bronze, .silver, .gold])
         }
+        // 连续最高档沿用金，靠花边圆 + 飘带区别于半载不辍
+        XCTAssertEqual(byID["streak-52"]?.metal, .gold)
         // 泳姿竞速每个项目三枚铜 → 银 → 金
         XCTAssertEqual(
             ["stroke-freestyle-50-bronze", "stroke-freestyle-50-silver", "stroke-freestyle-50-gold"].compactMap { byID[$0]?.metal },
@@ -608,8 +630,9 @@ final class AchievementCalculatorTests: XCTestCase {
             "pb-10": "crown.fill",
             "all-distances": "checkmark",
             "streak-4": "flame.fill",
-            "streak-12": "flame.fill",
-            "streak-26": "flame.fill",
+            "streak-12": "leaf.fill",
+            "streak-26": "sun.max.fill",
+            "streak-52": "infinity",
             "open-water-first": "figure.open.water.swim",
             "equator-loop": "globe.asia.australia.fill",
             "early-bird": "sunrise.fill"
@@ -627,11 +650,20 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertEqual(byID["strokes-all"]?.emblem, .mark(.oneStrokeStar))
     }
 
+    func testStreakBadgesUseDistinctSymbols() {
+        let symbols = ["streak-4", "streak-12", "streak-26", "streak-52"].compactMap { id -> String? in
+            guard case .symbol(let name)? = AchievementCalculator.catalog.first(where: { $0.id == id })?.emblem else { return nil }
+            return name
+        }
+        XCTAssertEqual(symbols.count, 4)
+        XCTAssertEqual(Set(symbols).count, 4, "四枚连续徽章的徽标不重样")
+    }
+
     func testSectionsGroupCatalogAndOrderEarnedBadges() {
         // 空数据：六个分组都在（月度列全年 12 个月），全部未获得
         let emptySections = AchievementCalculator.sections(for: [], now: date(2026, 12, 31), calendar: calendar)
         XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .stroke, .streak, .special, .monthly])
-        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 37, 3, 19, 12])
+        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 37, 4, 19, 12])
         XCTAssertTrue(AchievementCalculator.earnedBadges(in: emptySections).isEmpty)
 
         let workouts = [
