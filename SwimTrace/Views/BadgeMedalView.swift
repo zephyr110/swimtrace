@@ -36,23 +36,34 @@ struct BadgeMedalView: View {
                     .scaleEffect(metrics.emblemScale)
                     .offset(x: metrics.emblemOffset.width * size, y: metrics.emblemOffset.height * size)
                 DomeSheen(outline: outline, size: size, lightShift: lightShift)
+                grain(outline: outline)
             } else {
                 locked(outline: outline, metrics: metrics)
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: isEarned ? shading.glow.opacity(0.28) : .clear, radius: size * 0.10, y: size * 0.035)
+        // 缎面金属不发光：收掉霓虹光晕，只留一圈很淡的边光托色 + 落地暗影
+        .shadow(color: isEarned ? shading.glow.opacity(0.15) : .clear, radius: size * 0.055, y: size * 0.02)
+        .shadow(color: isEarned ? Color.black.opacity(0.32) : .clear, radius: size * 0.05, y: size * 0.028)
     }
 
-    /// 内芯：左下暗 → 右上亮的暗色盘面（金铜偏暖灰、银偏冷蓝灰）+ 底部两道水波 + 贴环暗槽
+    /// 缎面细颗粒，裁到轮廓里给金属面一层磨砂微纹
+    private func grain(outline: AnyShape) -> some View {
+        MetalGrain.tile
+            .frame(width: size, height: size)
+            .clipShape(outline)
+            .allowsHitTesting(false)
+    }
+
+    /// 内芯：左上受光、右下背光的暗色盘面（金铜偏暖灰、银偏冷蓝灰）+ 底部两道水波 + 贴环暗槽
     private func face(outline: AnyShape, shading: MedalShading) -> some View {
         let waves = badge.form.metrics.waveBaselines
         return ZStack {
             outline.fill(
                 LinearGradient(
                     colors: [shading.faceDark, shading.faceLight],
-                    startPoint: .bottomLeading,
-                    endPoint: .topTrailing
+                    startPoint: .bottomTrailing,
+                    endPoint: .topLeading
                 )
             )
             Group {
@@ -69,7 +80,12 @@ struct BadgeMedalView: View {
     /// 外沿细亮线：左上受光、右下背光，给金属切面一圈锐边
     private func edgeBevel(_ shading: MedalShading) -> LinearGradient {
         LinearGradient(
-            colors: [shading.highlight.opacity(0.9), shading.highlight.opacity(0.12), Color.black.opacity(0.35)],
+            stops: [
+                .init(color: shading.highlight.opacity(0.85), location: 0.0),
+                .init(color: shading.highlight.opacity(0.28), location: 0.34),
+                .init(color: shading.highlight.opacity(0.06), location: 0.58),
+                .init(color: Color.black.opacity(0.32), location: 1.0)
+            ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -90,7 +106,7 @@ struct BadgeMedalView: View {
         }
     }
 
-    /// 徽标浮雕：金属渐变填充（上亮下暗）+ 下方投影 + 上方提亮；nil 为未获得的平涂灰
+    /// 徽标浮雕：由左上受光的缎面金属渐变（不是上亮下暗的釉面反光）+ 下方投影 + 上方提亮；nil 为未获得的平涂灰
     @ViewBuilder
     private func emblem(shading: MedalShading?) -> some View {
         if let shading {
@@ -99,15 +115,17 @@ struct BadgeMedalView: View {
                     LinearGradient(
                         stops: [
                             .init(color: shading.highlight, location: 0.0),
-                            .init(color: shading.base, location: 0.55),
-                            .init(color: shading.base.mixed(with: shading.deep, ratio: 0.30), location: 1.0)
+                            .init(color: shading.highlight.mixed(with: shading.base, ratio: 0.55), location: 0.20),
+                            .init(color: shading.base, location: 0.46),
+                            .init(color: shading.base.mixed(with: shading.deep, ratio: 0.42), location: 0.74),
+                            .init(color: shading.base.mixed(with: shading.deep, ratio: 0.70), location: 1.0)
                         ],
-                        startPoint: .top,
-                        endPoint: .bottom
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     )
                 )
                 .shadow(color: Color.black.opacity(0.45), radius: size * 0.02, y: size * 0.016)
-                .shadow(color: shading.highlight.opacity(0.22), radius: 0.5, y: -0.6)
+                .shadow(color: shading.highlight.opacity(0.18), radius: 0.5, y: -0.6)
         } else {
             emblemShape
                 .foregroundStyle(Color(white: 0.23))
@@ -178,13 +196,18 @@ struct MonthlyChallengeMedal: View {
 
     var body: some View {
         let hex = RoundedPolygon(points: BadgeForm.hexagonPoints, corner: BadgeForm.hexagonCorner)
+        let silver = BadgeMetal.silver.shading
         ZStack {
             if isEarned {
-                hex.fill(monthlyRim(BadgeMetal.silver.shading, lightShift: lightShift))
+                hex.fill(monthlyRim(silver, lightShift: lightShift))
+                // 颗粒垫在盘面前面，只在银边一圈露出来（搪瓷面不能被磨砂）
+                MetalGrain.tile
+                    .frame(width: size, height: size)
+                    .clipShape(hex)
                 face(month: badge.monthlyYearMonth?.month ?? 0, year: badge.monthlyYearMonth?.year ?? 0)
                 hex.stroke(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.55), Color.white.opacity(0.05), Color.black.opacity(0.30)],
+                        colors: [silver.highlight.opacity(0.60), silver.highlight.opacity(0.08), Color.black.opacity(0.30)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -196,7 +219,8 @@ struct MonthlyChallengeMedal: View {
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: isEarned ? Color.white.opacity(0.10) : .clear, radius: size * 0.07, y: size * 0.02)
+        .shadow(color: isEarned ? Color.white.opacity(0.06) : .clear, radius: size * 0.05, y: size * 0.02)
+        .shadow(color: isEarned ? Color.black.opacity(0.30) : .clear, radius: size * 0.05, y: size * 0.028)
     }
 
     /// 已获得盘面：搪瓷渐变底 + 银描边大月份数字 + 右下钢灰斜切角（刻年份）+ 分隔银缝
@@ -247,19 +271,20 @@ struct MonthlyChallengeMedal: View {
         }
     }
 
-    /// 银环受光：亮弧只占右上到顶一面，从右下急转暗（参考图逐角度实测），随翻转转动
+    /// 银环缎面受光：右上到顶一道宽亮带，向右下放缓转暗，随翻转转动
     private func monthlyRim(_ silver: MedalShading, lightShift: Double) -> AngularGradient {
-        let dark = silver.deep.mixed(with: .black, ratio: 0.3)
+        let dark = silver.deep.mixed(with: .black, ratio: 0.25)
         return AngularGradient(
             stops: [
                 .init(color: silver.highlight, location: 0.00),
-                .init(color: silver.highlight, location: 0.19),
-                .init(color: silver.base.mixed(with: dark, ratio: 0.55), location: 0.30),
-                .init(color: silver.base.mixed(with: dark, ratio: 0.95), location: 0.42),
-                .init(color: dark, location: 0.53),
-                .init(color: silver.base.mixed(with: dark, ratio: 0.85), location: 0.64),
-                .init(color: silver.base.mixed(with: dark, ratio: 0.25), location: 0.75),
-                .init(color: silver.highlight, location: 0.81),
+                .init(color: silver.highlight, location: 0.17),
+                .init(color: silver.highlight.mixed(with: silver.base, ratio: 0.50), location: 0.28),
+                .init(color: silver.base.mixed(with: dark, ratio: 0.50), location: 0.40),
+                .init(color: dark, location: 0.54),
+                .init(color: silver.base.mixed(with: dark, ratio: 0.70), location: 0.66),
+                .init(color: silver.base.mixed(with: dark, ratio: 0.18), location: 0.78),
+                .init(color: silver.highlight.mixed(with: silver.base, ratio: 0.45), location: 0.88),
+                .init(color: silver.highlight, location: 0.94),
                 .init(color: silver.highlight, location: 1.00)
             ],
             center: .center,
@@ -432,18 +457,19 @@ struct MedalShading {
     let faceDark: Color
 }
 
-/// 外环的金属光泽：角向渐变，对角两处高光；lightShift 让高光随徽章翻转转动
+/// 外环的缎面光泽：左上受光一道宽而柔的亮带，平缓落到右下暗面（不是镜面式双高光）；
+/// lightShift 让受光随徽章翻转转动
 private func metalRim(_ shading: MedalShading, lightShift: Double) -> AngularGradient {
     AngularGradient(
         stops: [
             .init(color: shading.highlight, location: 0.00),
-            .init(color: shading.base, location: 0.09),
-            .init(color: shading.deep, location: 0.24),
-            .init(color: shading.base, location: 0.38),
-            .init(color: shading.highlight, location: 0.50),
-            .init(color: shading.base, location: 0.59),
-            .init(color: shading.deep, location: 0.74),
-            .init(color: shading.base, location: 0.88),
+            .init(color: shading.highlight.mixed(with: shading.base, ratio: 0.45), location: 0.08),
+            .init(color: shading.base, location: 0.20),
+            .init(color: shading.base.mixed(with: shading.deep, ratio: 0.40), location: 0.34),
+            .init(color: shading.deep, location: 0.52),
+            .init(color: shading.base.mixed(with: shading.deep, ratio: 0.65), location: 0.66),
+            .init(color: shading.base.mixed(with: shading.deep, ratio: 0.12), location: 0.82),
+            .init(color: shading.highlight.mixed(with: shading.base, ratio: 0.50), location: 0.94),
             .init(color: shading.highlight, location: 1.00)
         ],
         center: .center,
@@ -452,32 +478,33 @@ private func metalRim(_ shading: MedalShading, lightShift: Double) -> AngularGra
 }
 
 extension BadgeMetal {
-    /// 铜 / 银 / 金的金属色 + 对应盘面（金铜暖灰、银冷蓝灰，取自 Fitness 徽章实测配色）
+    /// 铜 / 银 / 金的缎面氧化铝色 + 对应盘面（金铜暖灰、银冷蓝灰）：
+    /// 高光掺白但不打满纯白，本色略收饱和，明暗对比比镜面金属平
     var shading: MedalShading {
         switch self {
         case .gold:
             MedalShading(
-                highlight: Color(red: 1.0, green: 0.97, blue: 0.66),
-                base: Color(red: 0.96, green: 0.80, blue: 0.32),
-                deep: Color(red: 0.47, green: 0.39, blue: 0.15),
+                highlight: Color(red: 1.0, green: 0.95, blue: 0.74),
+                base: Color(red: 0.90, green: 0.77, blue: 0.40),
+                deep: Color(red: 0.47, green: 0.38, blue: 0.18),
                 glow: Color(red: 1.0, green: 0.80, blue: 0.28),
                 faceLight: Color(red: 0.20, green: 0.185, blue: 0.155),
                 faceDark: Color(red: 0.105, green: 0.098, blue: 0.083)
             )
         case .silver:
             MedalShading(
-                highlight: Color(red: 0.97, green: 0.98, blue: 1.0),
-                base: Color(red: 0.78, green: 0.82, blue: 0.88),
-                deep: Color(red: 0.36, green: 0.40, blue: 0.47),
+                highlight: Color(red: 0.94, green: 0.96, blue: 0.99),
+                base: Color(red: 0.73, green: 0.77, blue: 0.83),
+                deep: Color(red: 0.35, green: 0.39, blue: 0.45),
                 glow: Color(red: 0.72, green: 0.78, blue: 0.88),
                 faceLight: Color(red: 0.155, green: 0.18, blue: 0.195),
                 faceDark: Color(red: 0.082, green: 0.098, blue: 0.107)
             )
         case .bronze:
             MedalShading(
-                highlight: Color(red: 1.0, green: 0.86, blue: 0.68),
-                base: Color(red: 0.86, green: 0.57, blue: 0.32),
-                deep: Color(red: 0.42, green: 0.24, blue: 0.10),
+                highlight: Color(red: 0.97, green: 0.85, blue: 0.68),
+                base: Color(red: 0.80, green: 0.55, blue: 0.33),
+                deep: Color(red: 0.40, green: 0.25, blue: 0.13),
                 glow: Color(red: 0.86, green: 0.55, blue: 0.30),
                 faceLight: Color(red: 0.20, green: 0.165, blue: 0.13),
                 faceDark: Color(red: 0.105, green: 0.085, blue: 0.065)
@@ -487,14 +514,15 @@ extension BadgeMetal {
 }
 
 extension AchievementBadge {
-    /// 金属档用金银铜；其余徽章从 tint 派生金属三色，盘面带一点色调
+    /// 金属档用金银铜；其余徽章从 tint 派生缎面金属三色：本色掺一点氧化铝冷灰，高光掺灰白不掺纯白
     var shading: MedalShading {
         if let metal { return metal.shading }
         let c = tint.gradientColors
+        let satin = Color(red: 0.80, green: 0.83, blue: 0.88)
         return MedalShading(
-            highlight: c[0].mixed(with: .white, ratio: 0.5),
-            base: c[0],
-            deep: c[1].mixed(with: .black, ratio: 0.35),
+            highlight: c[0].mixed(with: satin, ratio: 0.58),
+            base: c[0].mixed(with: satin, ratio: 0.14),
+            deep: c[1].mixed(with: .black, ratio: 0.42),
             glow: c[1],
             faceLight: Color(red: 0.15, green: 0.155, blue: 0.165).mixed(with: c[0], ratio: 0.08),
             faceDark: Color(red: 0.085, green: 0.088, blue: 0.095).mixed(with: c[0], ratio: 0.04)
@@ -529,7 +557,8 @@ extension UnitPoint {
     }
 }
 
-/// 正面鼓起的受光（圆底锅的锅底）：左上亮斑 + 右下弧边压暗，让平面盘面读出凸面曲率；光向随 lightShift 转
+/// 缎面受光：左上到右下一条宽而柔的受光带 + 背光侧压暗，让平面盘面读出微凸曲率；光向随 lightShift 转
+/// 不用白亮斑——那是釉面/塑料的点状反光，缎面氧化铝是漫反射的宽带
 struct DomeSheen: View {
     let outline: AnyShape
     let size: CGFloat
@@ -538,26 +567,68 @@ struct DomeSheen: View {
     var body: some View {
         ZStack {
             outline.fill(
-                RadialGradient(
-                    colors: [Color.white.opacity(0.18), Color.white.opacity(0.05), .clear],
-                    center: UnitPoint(angle: 225 + lightShift, radius: 0.30),
-                    startRadius: 0,
-                    endRadius: size * 0.55
-                )
-            )
-            outline.fill(
                 LinearGradient(
                     stops: [
-                        .init(color: .clear, location: 0.5),
-                        .init(color: Color.black.opacity(0.16), location: 0.84),
-                        .init(color: Color.black.opacity(0.28), location: 1.0)
+                        .init(color: Color.white.opacity(0.04), location: 0.0),
+                        .init(color: Color.white.opacity(0.10), location: 0.24),
+                        .init(color: Color.white.opacity(0.05), location: 0.46),
+                        .init(color: .clear, location: 0.62),
+                        .init(color: Color.black.opacity(0.10), location: 0.84),
+                        .init(color: Color.black.opacity(0.22), location: 1.0)
                     ],
                     startPoint: UnitPoint(angle: 225 + lightShift),
                     endPoint: UnitPoint(angle: 45 + lightShift)
                 )
             )
+            // 盘面边缘法线转离镜头，反光变暗：一圈很轻的穹顶暗边
+            outline.fill(
+                RadialGradient(
+                    colors: [.clear, .clear, Color.black.opacity(0.16)],
+                    center: .center,
+                    startRadius: size * 0.28,
+                    endRadius: size * 0.56
+                )
+            )
         }
     }
+}
+
+/// 氧化铝缎面细颗粒：固定种子的白噪声平铺小图（明粒白 / 暗粒黑，alpha 很淡），整枚币罩一层微纹理
+enum MetalGrain {
+    static let tile: Image = {
+        let dim = 64
+        var pixels = [UInt8](repeating: 0, count: dim * dim * 4)
+        var state: UInt64 = 0x9E3779B97F4A7C15
+        func next() -> Float {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return Float(state >> 40) / Float(1 << 24)
+        }
+        for i in 0..<(dim * dim) {
+            let delta = next() * 2 - 1
+            let alpha = UInt8(abs(delta) * 0.12 * 255)
+            let tone: UInt8 = delta >= 0 ? alpha : 0
+            pixels[i * 4] = tone
+            pixels[i * 4 + 1] = tone
+            pixels[i * 4 + 2] = tone
+            pixels[i * 4 + 3] = alpha
+        }
+        let provider = CGDataProvider(data: Data(pixels) as CFData)!
+        let cg = CGImage(
+            width: dim,
+            height: dim,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: dim * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )!
+        // 3 倍图比例：1 像素 = 1 设备像素，铺在徽章上是细砂粒
+        return Image(decorative: cg, scale: 3).resizable(resizingMode: .tile)
+    }()
 }
 
 // MARK: - 轮廓几何

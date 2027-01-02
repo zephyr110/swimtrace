@@ -273,19 +273,19 @@ enum BadgeEnvironment {
 
     private static func color(_ d: SIMD3<Float>) -> SIMD3<Float> {
         // 底色：下暗上亮
-        var c = SIMD3<Float>(repeating: 0.025) + SIMD3<Float>(0.05, 0.06, 0.08) * smoothstep(-0.7, 0.9, d.y)
-        // 主光：左上大柔光箱
+        var c = SIMD3<Float>(repeating: 0.03) + SIMD3<Float>(0.05, 0.06, 0.08) * smoothstep(-0.7, 0.9, d.y)
+        // 主光：左上的大柔光箱。缎面要的是宽而平的受光面（smoothstep 出平顶），不是 pow 28 那种镜面热点
         let key = normalize(SIMD3<Float>(-0.50, 0.55, 0.67))
         let kd = max(dot(d, key), 0)
-        c += SIMD3<Float>(1.0, 0.97, 0.92) * (powf(kd, 28) * 3.2 + powf(kd, 5) * 0.35)
+        c += SIMD3<Float>(1.0, 0.97, 0.93) * (smoothstep(0.42, 0.90, kd) * 1.05 + powf(kd, 4) * 0.25)
         // 顶部冷色灯带
-        c += SIMD3<Float>(0.55, 0.72, 1.0) * powf(max(d.y, 0), 14) * 1.1
+        c += SIMD3<Float>(0.55, 0.72, 1.0) * powf(max(d.y, 0), 7) * 0.55
         // 右侧补光
         let fill = normalize(SIMD3<Float>(0.85, 0.10, 0.50))
         let fd = max(dot(d, fill), 0)
-        c += SIMD3<Float>(0.45, 0.60, 0.95) * powf(fd, 10) * 0.9
+        c += SIMD3<Float>(0.45, 0.60, 0.95) * powf(fd, 6) * 0.45
         // 正前方弱柔光：正面静止时反射到的底色
-        c += SIMD3<Float>(0.70, 0.75, 0.85) * powf(max(d.z, 0), 6) * 0.22
+        c += SIMD3<Float>(0.70, 0.75, 0.85) * powf(max(d.z, 0), 5) * 0.22
         // 下方暖色反弹
         c += SIMD3<Float>(0.35, 0.28, 0.22) * max(-d.y, 0) * 0.25
         return c
@@ -422,7 +422,8 @@ final class BadgeMetalRenderer: NSObject, MTKViewDelegate {
             eye: SIMD4<Float>(0, 0, Self.cameraDistance, 1),
             sideTint: SIMD4<Float>(sideTint.x, sideTint.y, sideTint.z, 1),
             sideDeep: SIMD4<Float>(sideDeep.x, sideDeep.y, sideDeep.z, 1),
-            params: SIMD4<Float>(6.0, 0.28, 0.85, 1.0)
+            // 闪粒：密度 3 让噪点约 1 纹素 = 1 屏幕像素（细砂感），强度减半不再像金葱粉
+            params: SIMD4<Float>(3.0, 0.16, 0.85, 1.0)
         )
         super.init()
         rebuildMatrices()

@@ -54,9 +54,9 @@ struct BadgeDetailView: View {
         return ZStack {
             if usesMetal {
                 if status.isEarned {
-                    // 原来的外发光：模糊的轮廓色垫在 3D 币后面
+                    // 背光只托一层薄薄的本色，缎面金属不该有霓虹光晕
                     status.badge.form.outline(size: badgeSize)
-                        .fill(stageShading.glow.opacity(0.30))
+                        .fill(stageShading.glow.opacity(0.16))
                         .blur(radius: badgeSize * 0.085)
                 }
                 MetalBadgeView(badge: status.badge, earnedDate: status.earnedDate, yaw: $yaw, size: badgeSize)
@@ -370,6 +370,9 @@ private struct BadgeBackPlate<Content: View>: View {
                 )
             )
             outline.stroke(Color.black.opacity(0.32), lineWidth: max(1, size * 0.008))
+            MetalGrain.tile
+                .frame(width: size, height: size)
+                .clipShape(outline)
             engraving()
                 .scaleEffect(layout.scale)
                 .offset(y: size * layout.offsetY)

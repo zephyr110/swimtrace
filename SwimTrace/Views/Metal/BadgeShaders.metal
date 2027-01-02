@@ -84,7 +84,8 @@ fragment float4 badgeFragment(BadgeVaryings in [[stage_in]],
 
     float3 col = albedo * (0.62 + 0.38 * ndv);
     col += albedo * envAmb * 0.22;
-    col += envSpec * metalMask * (0.30 + 0.70 * fresnel);
+    // 金属反射随本色着色（金反金光、铜反铜光）；暗色盘面只留最底下一层白光
+    col += envSpec * albedo * metalMask * (0.34 + 0.66 * fresnel) * 1.25;
     col += envSpec * (0.04 + 0.08 * fresnel);
     col *= u.params.w;
     return float4(col * alpha, alpha);
