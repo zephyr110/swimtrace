@@ -490,13 +490,41 @@ final class AchievementCalculatorTests: XCTestCase {
             "breaststroke-100", "breaststroke-200",
             "butterfly-100", "butterfly-200"
         ]))
-        // 名称含泳姿、距离与奖牌；详情含门槛与百米配速
-        XCTAssertEqual(byID["stroke-freestyle-50-gold"]?.name, "自由泳 50 米金牌")
+        // 名称含泳姿、距离与海豚等级；详情含门槛与百米配速
+        XCTAssertEqual(byID["stroke-freestyle-50-gold"]?.name, "自由泳 50 米金海豚")
         XCTAssertEqual(byID["stroke-freestyle-50-gold"]?.detail, "50 米自由泳游进 32.00 秒（百米配速 1:04）")
         XCTAssertEqual(byID["stroke-freestyle-100-silver"]?.detail, "100 米自由泳游进 1:40.00 秒（百米配速 1:40）")
         XCTAssertEqual(byID["stroke-freestyle-1500-bronze"]?.detail, "1500 米自由泳游进 36:30.00 秒（百米配速 2:26）")
         XCTAssertEqual(byID["stroke-backstroke-200-gold"]?.detail, "200 米仰泳游进 3:00.00 秒（百米配速 1:30）")
         XCTAssertEqual(byID["stroke-butterfly-100-gold"]?.detail, "100 米蝶泳游进 1:13.00 秒（百米配速 1:13）")
+    }
+
+    func testStrokePaceBadgesUseDolphinGradeNames() {
+        let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
+        // 海豚等级：金属色 + 泳姿吉祥物（自由泳海豚、仰泳海獭、蝶泳蝴蝶、蛙泳蹼蛙）
+        XCTAssertEqual(byID["stroke-freestyle-50-gold"]?.name, "自由泳 50 米金海豚")
+        XCTAssertEqual(byID["stroke-backstroke-100-gold"]?.name, "仰泳 100 米金海獭")
+        XCTAssertEqual(byID["stroke-butterfly-200-gold"]?.name, "蝶泳 200 米金蝴蝶")
+        XCTAssertEqual(byID["stroke-breaststroke-100-gold"]?.name, "蛙泳 100 米金蹼蛙")
+        XCTAssertEqual(byID["stroke-freestyle-50-silver"]?.name, "自由泳 50 米银海豚")
+        XCTAssertEqual(byID["stroke-freestyle-50-bronze"]?.name, "自由泳 50 米铜海豚")
+        let paceBadges = AchievementCalculator.catalog.filter { $0.category == .stroke && $0.metal != nil }
+        XCTAssertEqual(paceBadges.count, 36)
+        for badge in paceBadges {
+            guard case .glyph(let glyph, let distance) = badge.emblem,
+                  let grade = badge.strokePaceGrade,
+                  let metal = badge.metal,
+                  let stroke = SwimStroke(rawValue: glyph.rawValue) else {
+                return XCTFail("\(badge.id) 缺海豚等级或距离")
+            }
+            XCTAssertEqual(grade, "\(metal.gradePrefix)\(glyph.mascot)", badge.id)
+            XCTAssertEqual(badge.name, "\(stroke.displayName) \(distance) 米\(grade)", badge.id)
+            XCTAssertEqual(badge.strokePaceDistance, distance)
+        }
+        // 非竞速徽章没有等级名与项目距离
+        XCTAssertNil(byID["strokes-all"]?.strokePaceGrade)
+        XCTAssertNil(byID["strokes-all"]?.strokePaceDistance)
+        XCTAssertNil(byID["first-swim"]?.strokePaceGrade)
     }
 
     func testBadgeFormsSpreadAcrossCatalog() {

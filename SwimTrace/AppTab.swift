@@ -91,6 +91,11 @@ enum DebugLaunch {
         value(after: "-achievementsCategory")
     }
 
+    /// 配合 -achievements：泳姿分组里初始展开的米数（如 100），截图用
+    static var achievementExpandedDistance: Int? {
+        value(after: "-achievementExpandedDistance").flatMap(Int.init)
+    }
+
     /// 徽章详情页的初始翻转角（度），截图看背面 / 侧转用
     static var badgeYaw: Double? {
         value(after: "-badgeYaw").flatMap(Double.init)

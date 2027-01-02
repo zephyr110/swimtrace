@@ -36,12 +36,12 @@ enum BadgeAccent: String {
 enum BadgeMetal: String {
     case bronze, silver, gold
 
-    /// 徽章名里的奖牌称谓
-    var medalName: String {
+    /// 海豚等级名的金属前缀（铜海豚 / 银海豚 / 金海豚）
+    var gradePrefix: String {
         switch self {
-        case .bronze: "铜牌"
-        case .silver: "银牌"
-        case .gold: "金牌"
+        case .bronze: "铜"
+        case .silver: "银"
+        case .gold: "金"
         }
     }
 }
@@ -49,6 +49,16 @@ enum BadgeMetal: String {
 /// 泳姿徽标（SF Symbols 没有分泳姿的符号，视图层把泳姿英文名排成双行艺术字）
 enum BadgeGlyph: String {
     case freestyle, breaststroke, backstroke, butterfly
+
+    /// 海豚等级（全国游泳锻炼等级标准）的泳姿吉祥物：自由泳海豚、蛙泳蹼蛙、仰泳海獭、蝶泳蝴蝶
+    var mascot: String {
+        switch self {
+        case .freestyle: "海豚"
+        case .breaststroke: "蹼蛙"
+        case .backstroke: "海獭"
+        case .butterfly: "蝴蝶"
+        }
+    }
 }
 
 /// 手绘线条徽标（视图层用 Shape 描出，跟随 foregroundStyle 吃金属渐变）
@@ -113,6 +123,18 @@ struct AchievementBadge: Identifiable, Hashable {
         guard category == .monthly, parts.count == 3, parts[0] == "monthly",
               let year = Int(parts[1]), let month = Int(parts[2]) else { return nil }
         return (year, month)
+    }
+
+    /// 泳姿竞速徽章的等级名："铜海豚" / "银海獭" …；其他徽章为 nil
+    var strokePaceGrade: String? {
+        guard case .glyph(let glyph, _) = emblem, let metal else { return nil }
+        return "\(metal.gradePrefix)\(glyph.mascot)"
+    }
+
+    /// 泳姿竞速徽章的项目距离（米）；其他徽章为 nil
+    var strokePaceDistance: Int? {
+        guard case .glyph(_, let distance) = emblem else { return nil }
+        return distance
     }
 }
 
@@ -296,7 +318,7 @@ enum AchievementCalculator {
         ])
     ]
 
-    /// 泳姿竞速徽章（36 枚）：逐项目、逐档（铜 → 银 → 金）展开
+    /// 泳姿竞速徽章（36 枚）：逐项目、逐档（铜 → 银 → 金）展开；档位沿用海豚等级命名（铜海豚 / 银海豚 / 金海豚）
     private static let strokePaceBadges: [AchievementBadge] = strokePaceSeries.flatMap { series in
         series.events.flatMap { event in
             [BadgeMetal.bronze, .silver, .gold].map { metal in
@@ -305,7 +327,7 @@ enum AchievementCalculator {
                 return AchievementBadge(
                     id: strokePaceID(series.stroke, distance: event.distanceMeters, metal: metal),
                     category: .stroke,
-                    name: "\(series.stroke.displayName) \(event.distanceMeters) 米\(metal.medalName)",
+                    name: "\(series.stroke.displayName) \(event.distanceMeters) 米\(metal.gradePrefix)\(series.glyph.mascot)",
                     detail: "\(event.distanceMeters) 米\(series.stroke.displayName)游进 \(SwimFormat.raceTime(threshold)) 秒（百米配速 \(SwimFormat.pace(pace))）",
                     emblem: .glyph(series.glyph, distance: event.distanceMeters),
                     tint: series.tint,
