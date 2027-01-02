@@ -343,14 +343,13 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertNil(AchievementCalculator.monthlyBadge(year: 2026, month: 12).metal)
     }
 
-    func testCatalogUsesSFSymbolsAndStrokeGlyphs() {
+    func testCatalogUsesSFSymbolsAndCustomMarks() {
         let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
         let symbols: [String: String] = [
             "first-swim": "figure.pool.swim",
             "first-pb": "bolt.fill",
             "pb-10": "crown.fill",
             "all-distances": "checkmark",
-            "strokes-all": "figure.water.fitness",
             "streak-4": "flame.fill",
             "streak-12": "flame.fill",
             "streak-26": "flame.fill",
@@ -367,6 +366,8 @@ final class AchievementCalculatorTests: XCTestCase {
                 return XCTFail("\(id) 应为泳姿字标")
             }
         }
+        // 泳姿全能是一笔画五芒星手绘线条
+        XCTAssertEqual(byID["strokes-all"]?.emblem, .mark(.oneStrokeStar))
     }
 
     func testSectionsGroupCatalogAndOrderEarnedBadges() {

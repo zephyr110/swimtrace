@@ -30,6 +30,12 @@ enum BadgeGlyph: String {
     case freestyle, breaststroke, backstroke, butterfly
 }
 
+/// 手绘线条徽标（视图层用 Shape 描出，跟随 foregroundStyle 吃金属渐变）
+enum BadgeMark: String {
+    /// 一笔画五芒星：五角代表五种泳姿，一笔连成寓意全能
+    case oneStrokeStar
+}
+
 enum BadgeCategory: String, CaseIterable, Identifiable {
     case milestone
     case record
@@ -54,11 +60,12 @@ enum BadgeCategory: String, CaseIterable, Identifiable {
 
 /// 一枚徽章的定义（不含获得状态）
 struct AchievementBadge: Identifiable, Hashable {
-    /// 奖牌正中的徽标：图标、紧凑文字（如 "1K"、"12月"）或自绘泳姿徽标
+    /// 奖牌正中的徽标：图标、紧凑文字（如 "1K"、"12月"）、自绘泳姿徽标或手绘线条
     enum Emblem: Hashable {
         case symbol(String)
         case text(String)
         case glyph(BadgeGlyph)
+        case mark(BadgeMark)
     }
 
     let id: String
@@ -122,7 +129,7 @@ enum AchievementCalculator {
         AchievementBadge(id: "stroke-breaststroke", category: .stroke, name: "蛙泳健将", detail: "累计蛙泳游满 2,000 米", emblem: .glyph(.breaststroke), tint: .green, form: .tile),
         AchievementBadge(id: "stroke-backstroke", category: .stroke, name: "仰泳健将", detail: "累计仰泳游满 1,000 米", emblem: .glyph(.backstroke), tint: .violet, form: .pentagon),
         AchievementBadge(id: "stroke-butterfly", category: .stroke, name: "蝶泳健将", detail: "累计蝶泳游满 500 米", emblem: .glyph(.butterfly), tint: .pink, form: .deltaShield),
-        AchievementBadge(id: "strokes-all", category: .stroke, name: "泳姿全能", detail: "五种泳姿各完成至少一次训练", emblem: .symbol("figure.water.fitness"), tint: .gold, form: .diamond),
+        AchievementBadge(id: "strokes-all", category: .stroke, name: "泳姿全能", detail: "五种泳姿各完成至少一次训练", emblem: .mark(.oneStrokeStar), tint: .gold, form: .diamond),
         // 连续：档位同里程碑，铜 → 银 → 金
         AchievementBadge(id: "streak-4", category: .streak, name: "坚持四周", detail: "连续 4 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .orange, form: .circle, metal: .bronze),
         AchievementBadge(id: "streak-12", category: .streak, name: "坚持一季", detail: "连续 12 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .red, form: .circle, metal: .silver),

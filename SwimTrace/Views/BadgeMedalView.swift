@@ -129,6 +129,8 @@ struct BadgeMedalView: View {
                 .padding(.horizontal, size * 0.12)
         case .glyph(let glyph):
             StrokeWordmarkView(glyph: glyph, size: size)
+        case .mark(let mark):
+            BadgeMarkView(mark: mark, size: size)
         }
     }
 
