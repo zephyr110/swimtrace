@@ -99,6 +99,61 @@ final class AchievementCalculatorTests: XCTestCase {
         XCTAssertEqual(statuses(over, now: date(2026, 12, 31))["strait-english"]?.earnedDate, date(2026, 11, 8))
     }
 
+    func testStraitBadgesCoverElevenCrossings() {
+        let straits = AchievementCalculator.catalog.filter { $0.id.hasPrefix("strait-") }
+        XCTAssertEqual(straits.count, 11)
+        // 按最窄宽度升序：直布罗陀 14.4 公里 → 台湾海峡 130 公里
+        XCTAssertEqual(straits.map(\.id), [
+            "strait-gibraltar", "strait-qiongzhou", "strait-tsugaru", "strait-cook",
+            "strait-catalina", "strait-english", "strait-northChannel", "strait-molokai",
+            "strait-bering", "strait-bohai", "strait-taiwan"
+        ])
+        // 太窄的三条海峡不设徽章
+        for id in ["strait-bosphorus", "strait-dardanelles", "strait-messina"] {
+            XCTAssertFalse(AchievementCalculator.catalog.contains { $0.id == id }, id)
+        }
+        let byID = Dictionary(uniqueKeysWithValues: AchievementCalculator.catalog.map { ($0.id, $0) })
+        XCTAssertEqual(byID["strait-gibraltar"]?.name, "横渡直布罗陀")
+        XCTAssertEqual(byID["strait-gibraltar"]?.detail, "累计游泳满 14,400 米，相当于横渡直布罗陀海峡")
+        XCTAssertEqual(byID["strait-english"]?.name, "横渡英吉利")
+        // 北海峡去掉「海峡」只剩一个字，保留原名
+        XCTAssertEqual(byID["strait-northChannel"]?.name, "横渡北海峡")
+        XCTAssertEqual(byID["strait-taiwan"]?.detail, "累计游泳满 130,000 米，相当于横渡台湾海峡")
+        for strait in straits {
+            guard case .strait(let id) = strait.emblem else {
+                return XCTFail("\(strait.id) 应为海峡地图剪影")
+            }
+            XCTAssertEqual("strait-\(id)", strait.id)
+            XCTAssertEqual(strait.form, .shield)
+            XCTAssertEqual(strait.category, .special)
+        }
+        // 主色按宽度三档：青 / 蓝 / 紫
+        XCTAssertEqual(straits.prefix(4).map(\.tint), Array(repeating: .teal, count: 4))
+        XCTAssertEqual(straits.dropFirst(4).prefix(4).map(\.tint), Array(repeating: .blue, count: 4))
+        XCTAssertEqual(straits.suffix(3).map(\.tint), Array(repeating: .violet, count: 3))
+    }
+
+    func testStraitBadgeThresholdIsStraitWidth() {
+        // 直布罗陀 14,400 米：差 1 米未得，跨过的那次训练获得
+        let under = [snap(date(2026, 11, 1), distance: 14_399)]
+        let locked = statuses(under, now: date(2026, 12, 31))["strait-gibraltar"]
+        XCTAssertNil(locked?.earnedDate)
+        XCTAssertEqual(locked?.progressText, "14,399 / 14,400 米")
+
+        let over = [
+            snap(date(2026, 11, 1), distance: 10_000),
+            snap(date(2026, 11, 8), distance: 4_400)
+        ]
+        XCTAssertEqual(statuses(over, now: date(2026, 12, 31))["strait-gibraltar"]?.earnedDate, date(2026, 11, 8))
+
+        // 90 公里：白令海峡（82 公里）拿下，渤海（106 公里）还差一点
+        let swim = [snap(date(2026, 11, 1), distance: 90_000)]
+        let s = statuses(swim, now: date(2026, 12, 31))
+        XCTAssertNotNil(s["strait-bering"]?.earnedDate)
+        XCTAssertNil(s["strait-bohai"]?.earnedDate)
+        XCTAssertEqual(s["strait-bohai"]?.progressText, "90,000 / 106,000 米")
+    }
+
     func testEquatorLoopBadgeTracksCumulativeKilometers() {
         let under = [
             snap(date(2026, 11, 1), distance: 30_000),
@@ -447,6 +502,9 @@ final class AchievementCalculatorTests: XCTestCase {
         for id in ["first-swim", "first-pb", "pb-10", "all-distances", "strokes-all", "open-water-first", "strait-english", "early-bird"] {
             XCTAssertNil(byID[id]?.metal, id)
         }
+        for strait in AchievementCalculator.catalog where strait.id.hasPrefix("strait-") {
+            XCTAssertNil(strait.metal, strait.id)
+        }
         // 泳姿竞速用英文双行字标 + 项目距离
         XCTAssertEqual(byID["stroke-freestyle-50-gold"]?.emblem, .glyph(.freestyle, distance: 50))
         XCTAssertEqual(byID["stroke-breaststroke-200-silver"]?.emblem, .glyph(.breaststroke, distance: 200))
@@ -466,7 +524,6 @@ final class AchievementCalculatorTests: XCTestCase {
             "streak-12": "flame.fill",
             "streak-26": "flame.fill",
             "open-water-first": "figure.open.water.swim",
-            "strait-english": "water.waves",
             "equator-loop": "globe.asia.australia.fill",
             "early-bird": "sunrise.fill"
         ]
@@ -487,7 +544,7 @@ final class AchievementCalculatorTests: XCTestCase {
         // 空数据：六个分组都在（月度列全年 12 个月），全部未获得
         let emptySections = AchievementCalculator.sections(for: [], now: date(2026, 12, 31), calendar: calendar)
         XCTAssertEqual(emptySections.map(\.category), [.milestone, .record, .stroke, .streak, .special, .monthly])
-        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 37, 3, 4, 12])
+        XCTAssertEqual(emptySections.map { $0.statuses.count }, [14, 3, 37, 3, 14, 12])
         XCTAssertTrue(AchievementCalculator.earnedBadges(in: emptySections).isEmpty)
 
         let workouts = [

@@ -69,13 +69,15 @@ enum BadgeCategory: String, CaseIterable, Identifiable {
 
 /// 一枚徽章的定义（不含获得状态）
 struct AchievementBadge: Identifiable, Hashable {
-    /// 奖牌正中的徽标：图标、紧凑文字（如 "1K"、"12月"）、泳姿字标 + 项目距离或手绘线条
+    /// 奖牌正中的徽标：图标、紧凑文字（如 "1K"、"12月"）、泳姿字标 + 项目距离、手绘线条或海峡地图剪影
     enum Emblem: Hashable {
         case symbol(String)
         case text(String)
         /// 泳姿英文双行字标 + 奥运项目距离（米）
         case glyph(BadgeGlyph, distance: Int)
         case mark(BadgeMark)
+        /// 海峡 id：地图剪影（StraitSilhouettes）
+        case strait(String)
     }
 
     let id: String
@@ -144,9 +146,11 @@ enum AchievementCalculator {
             AchievementBadge(id: "streak-4", category: .streak, name: "坚持四周", detail: "连续 4 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .orange, form: .circle, metal: .bronze),
             AchievementBadge(id: "streak-12", category: .streak, name: "坚持一季", detail: "连续 12 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .red, form: .circle, metal: .silver),
             AchievementBadge(id: "streak-26", category: .streak, name: "半载不辍", detail: "连续 26 周每周至少训练一次", emblem: .symbol("flame.fill"), tint: .gold, form: .circle, metal: .gold),
-            // 特色：公开水域圆角矩形，横渡盾形，晨泳三角（日出山峰）
-            AchievementBadge(id: "open-water-first", category: .special, name: "公开水域初体验", detail: "完成第一次公开水域训练", emblem: .symbol("figure.open.water.swim"), tint: .aqua, form: .roundedRect),
-            AchievementBadge(id: "strait-english", category: .special, name: "横渡英吉利", detail: "累计游泳满 33,000 米，相当于横渡英吉利海峡", emblem: .symbol("water.waves"), tint: .blue, form: .shield),
+            // 特色：公开水域圆角矩形，海峡横渡盾形（徽标是海峡地图剪影），晨泳三角（日出山峰）
+            AchievementBadge(id: "open-water-first", category: .special, name: "公开水域初体验", detail: "完成第一次公开水域训练", emblem: .symbol("figure.open.water.swim"), tint: .aqua, form: .roundedRect)
+        ]
+        + straitBadges
+        + [
             AchievementBadge(id: "equator-loop", category: .special, name: "环绕地球", detail: "累计游泳满 40,075 公里，相当于环绕地球赤道一圈", emblem: .symbol("globe.asia.australia.fill"), tint: .blue, form: .circle),
             AchievementBadge(id: "early-bird", category: .special, name: "晨泳者", detail: "在早上 7 点前开始一次训练", emblem: .symbol("sunrise.fill"), tint: .yellow, form: .triangle)
         ]
@@ -172,6 +176,34 @@ enum AchievementCalculator {
     private static func milestoneKmName(_ step: Int) -> String {
         let names = ["百", "二百", "三百", "四百", "五百", "六百", "七百", "八百", "九百", "千"]
         return names[step - 1]
+    }
+
+    /// 海峡横渡徽章的主色，按最窄宽度三档：14–23 公里青、32–42 公里蓝、82–130 公里紫
+    private static let straitTints: [String: BadgeTint] = [
+        "gibraltar": .teal, "qiongzhou": .teal, "tsugaru": .teal, "cook": .teal,
+        "catalina": .blue, "english": .blue, "northChannel": .blue, "molokai": .blue,
+        "bering": .violet, "bohai": .violet, "taiwan": .violet
+    ]
+
+    /// 海峡横渡徽章（11 枚，按宽度升序）：阈值就是海峡最窄宽度
+    private static let straitBadges: [AchievementBadge] = StraitCatalog.all.compactMap { strait in
+        guard let tint = straitTints[strait.id] else { return nil }
+        return AchievementBadge(
+            id: "strait-\(strait.id)",
+            category: .special,
+            name: straitBadgeName(strait),
+            detail: "累计游泳满 \(SwimFormat.meters(strait.widthMeters)) 米，相当于横渡\(strait.name)",
+            emblem: .strait(strait.id),
+            tint: tint,
+            form: .shield
+        )
+    }
+
+    /// 横渡徽章名去掉「海峡」二字；北海峡去掉只剩一个字，保留原名
+    private static func straitBadgeName(_ strait: Strait) -> String {
+        let name = strait.name
+        let short = name.hasSuffix("海峡") && name.count > 3 ? String(name.dropLast(2)) : name
+        return "横渡\(short)"
     }
 
     /// 泳姿竞速系列：四式各一种异形轮廓、主色与英文双行字标（沿用旧泳姿徽章的视觉）
@@ -356,8 +388,6 @@ enum AchievementCalculator {
         case "single-3k":
             return singleDistance(badge, threshold: 3_000, context: context)
 
-        case "strait-english":
-            return cumulative(badge, threshold: englishStraitMeters, context: context)
         case "equator-loop":
             return equatorLoop(badge, context: context)
 
@@ -420,6 +450,9 @@ enum AchievementCalculator {
             if let threshold = cumulativeThreshold(for: badge.id) {
                 return cumulative(badge, threshold: threshold, context: context)
             }
+            if let strait = strait(for: badge.id) {
+                return cumulative(badge, threshold: strait.widthMeters, context: context)
+            }
             if let target = strokePaceTargets[badge.id] {
                 return strokePace(badge, target: target, context: context)
             }
@@ -434,8 +467,11 @@ enum AchievementCalculator {
         return km * 1_000
     }
 
-    private static var englishStraitMeters: Int {
-        StraitCatalog.all.first { $0.id == "english" }?.widthMeters ?? 33_000
+    /// "strait-<id>" → 海峡；只认已在横渡徽章表里的 id
+    private static func strait(for badgeID: String) -> Strait? {
+        guard badgeID.hasPrefix("strait-"),
+              straitTints[String(badgeID.dropFirst("strait-".count))] != nil else { return nil }
+        return StraitCatalog.all.first { badgeID == "strait-\($0.id)" }
     }
 
     /// 地球赤道周长 40,075 公里（累计里程类是米，这里的进度按公里显示）

@@ -131,6 +131,8 @@ struct BadgeMedalView: View {
             StrokeWordmarkView(glyph: glyph, distance: distance, size: size)
         case .mark(let mark):
             BadgeMarkView(mark: mark, size: size)
+        case .strait(let id):
+            StraitEmblemView(straitID: id, size: size)
         }
     }
 
