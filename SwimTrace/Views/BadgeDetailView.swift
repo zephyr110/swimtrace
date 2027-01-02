@@ -47,20 +47,29 @@ struct BadgeDetailView: View {
         .padding(.top, 12)
     }
 
-    /// 翻转中的徽章：按当前角度渲染正面或背面（背面比正面多转 180°），金属受光角跟着转角走
+    /// 翻转中的徽章：已解锁走 Metal 3D 币坯（拖拽由 MTKView 内置手势接管），
+    /// 无 Metal 环境退回旧 SwiftUI 切片立体；未解锁是平面灰章
     private var stage: some View {
         let angle = BadgeSpin.normalized(yaw)
-        let backAngle = angle > 0 ? angle - 180 : angle + 180
-        let showsBack = status.isEarned && BadgeSpin.showsBack(angle)
+        let usesMetal = status.isEarned && MetalBadgeView.isSupported
         return ZStack {
-            if status.isEarned {
-                if showsBack, let date = status.earnedDate {
-                    BadgeSolid(badge: status.badge, size: badgeSize, angle: backAngle, showsBack: true) {
-                        BadgeBackView(badge: status.badge, earnedDate: date, size: badgeSize, lightShift: backAngle)
-                    }
+            if status.isEarned, let date = status.earnedDate {
+                if MetalBadgeView.isSupported {
+                    // 原来的外发光：模糊的轮廓色垫在 3D 币后面
+                    status.badge.form.outline(size: badgeSize)
+                        .fill(stageShading.glow.opacity(0.30))
+                        .blur(radius: badgeSize * 0.085)
+                    MetalBadgeView(badge: status.badge, earnedDate: date, yaw: $yaw, size: badgeSize)
                 } else {
-                    BadgeSolid(badge: status.badge, size: badgeSize, angle: angle, showsBack: false) {
-                        BadgeMedalView(badge: status.badge, size: badgeSize, isEarned: true, lightShift: angle)
+                    let backAngle = angle > 0 ? angle - 180 : angle + 180
+                    if BadgeSpin.showsBack(angle) {
+                        BadgeSolid(badge: status.badge, size: badgeSize, angle: backAngle, showsBack: true) {
+                            BadgeBackView(badge: status.badge, earnedDate: date, size: badgeSize, lightShift: backAngle)
+                        }
+                    } else {
+                        BadgeSolid(badge: status.badge, size: badgeSize, angle: angle, showsBack: false) {
+                            BadgeMedalView(badge: status.badge, size: badgeSize, isEarned: true, lightShift: angle)
+                        }
                     }
                 }
             } else {
@@ -70,13 +79,18 @@ struct BadgeDetailView: View {
         }
         .frame(width: badgeSize, height: badgeSize)
         .contentShape(Rectangle())
-        .gesture(spinGesture, isEnabled: status.isEarned)
+        .gesture(spinGesture, isEnabled: status.isEarned && !usesMetal)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
         .accessibilityHint(status.isEarned ? "左右拖动可翻转徽章查看背面" : "")
         .accessibilityAction(named: Text("翻转")) {
             if status.isEarned { flip() }
         }
+    }
+
+    /// 外发光与 Metal 侧壁同色：月度挑战用银
+    private var stageShading: MedalShading {
+        status.badge.category == .monthly ? BadgeMetal.silver.shading : status.badge.shading
     }
 
     @ViewBuilder
