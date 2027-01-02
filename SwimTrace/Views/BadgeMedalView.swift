@@ -293,86 +293,24 @@ struct MonthlyChallengeMedal: View {
         .clipShape(MonthlyPlateShape())
     }
 
-    /// 月份数字按 Fitness 的排法：「1」是整高竖条，「0」是圆环，其余是窄体粗描边数字；
-    /// 一位数撑满盘面，两位数沿左条右字排
-    @ViewBuilder
+    /// 月份数字一律是窄体粗描边数字（「1」也用字形，不再画竖条圆环）；
+    /// 一位数撑满盘面，两位数缩小字号、整体略靠上，上下被盘缘与斜切角裁掉
     private func monthNumbers(_ month: Int, faceSize: CGFloat, fill: Color?, stroke: Color, bevel: Color?) -> some View {
         let edge = CGSize(width: faceSize * Self.inlayOffset.width, height: faceSize * Self.inlayOffset.height)
-        switch month {
-        case 1:
-            bar(cx: 0.358, faceSize: faceSize, color: stroke, bevel: bevel)
-        case 10:
-            ZStack(alignment: .topLeading) {
-                if let bevel {
-                    ring(faceSize: faceSize, color: bevel, offset: edge)
-                }
-                bar(cx: 0.228, faceSize: faceSize, color: stroke, bevel: bevel)
-                ring(faceSize: faceSize, color: stroke)
-            }
-        case 11:
-            ZStack(alignment: .topLeading) {
-                bar(cx: 0.228, faceSize: faceSize, color: stroke, bevel: bevel)
-                bar(cx: 0.50, faceSize: faceSize, color: stroke, bevel: bevel)
-            }
-        case 12:
-            ZStack(alignment: .topLeading) {
-                bar(cx: 0.228, faceSize: faceSize, color: stroke, bevel: bevel)
-                BadgeOutlineText(
-                    text: "2",
-                    fontSize: faceSize * 0.78,
-                    weight: .semibold,
-                    design: .default,
-                    fontWidth: .condensed,
-                    fill: fill,
-                    stroke: stroke,
-                    strokeWidth: faceSize * 0.032,
-                    bevel: bevel,
-                    bevelOffset: edge
-                )
-                .position(x: faceSize * 0.47, y: faceSize * 0.25)
-            }
-        default:
-            BadgeOutlineText(
-                text: "\(month)",
-                fontSize: faceSize * 0.78,
-                weight: .semibold,
-                design: .default,
-                fontWidth: .condensed,
-                fill: fill,
-                stroke: stroke,
-                strokeWidth: faceSize * 0.032,
-                bevel: bevel,
-                bevelOffset: edge
-            )
-            .position(x: faceSize * 0.391, y: faceSize * 0.426)
-        }
-    }
-
-    /// 「1」的竖条：上下都被盘面轮廓裁掉，只留中间一段；bevel 非空时先垫一条右下偏移的暗条
-    private func bar(cx: CGFloat, faceSize: CGFloat, color: Color, bevel: Color?, width: CGFloat = 0.032) -> some View {
-        ZStack(alignment: .topLeading) {
-            if let bevel {
-                Rectangle()
-                    .fill(bevel)
-                    .frame(width: faceSize * width, height: faceSize * 1.2)
-                    .position(
-                        x: faceSize * cx + faceSize * Self.inlayOffset.width,
-                        y: faceSize * 0.5 + faceSize * Self.inlayOffset.height
-                    )
-            }
-            Rectangle()
-                .fill(color)
-                .frame(width: faceSize * width, height: faceSize * 1.2)
-                .position(x: faceSize * cx, y: faceSize * 0.5)
-        }
-    }
-
-    /// 「0」的圆环：直径 0.49、描边与竖条同宽 0.032 盘面，右上被盘缘裁、左下被斜缝裁
-    private func ring(faceSize: CGFloat, color: Color, offset: CGSize = .zero) -> some View {
-        Circle()
-            .stroke(color, lineWidth: faceSize * 0.032)
-            .frame(width: faceSize * 0.49, height: faceSize * 0.49)
-            .position(x: faceSize * 0.600 + offset.width, y: faceSize * 0.356 + offset.height)
+        let twoDigits = month >= 10
+        return BadgeOutlineText(
+            text: "\(month)",
+            fontSize: faceSize * (twoDigits ? 0.64 : 0.78),
+            weight: .semibold,
+            design: .default,
+            fontWidth: .condensed,
+            fill: fill,
+            stroke: stroke,
+            strokeWidth: faceSize * 0.032,
+            bevel: bevel,
+            bevelOffset: edge
+        )
+        .position(x: faceSize * (twoDigits ? 0.44 : 0.391), y: faceSize * (twoDigits ? 0.345 : 0.426))
     }
 }
 
